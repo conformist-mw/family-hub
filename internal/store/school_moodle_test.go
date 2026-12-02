@@ -121,6 +121,35 @@ func TestFreshGradeCarriesTheAverageItMoved(t *testing.T) {
 	}
 }
 
+// A grade that changed carries the value it had; one seen for the first time
+// has none.
+func TestFreshGradeCarriesItsPreviousValue(t *testing.T) {
+	st := testStore(t)
+	courses := []model.SchoolCourse{schoolCourse(1, "Фізика", 0, 2)}
+	applySchool(t, st, courses, []model.SchoolGrade{
+		schoolGrade(101, 1, "Оцінка вчителя 13", 2, "2026-11-30T11:00"),
+	})
+	fresh := applySchool(t, st, courses, []model.SchoolGrade{
+		schoolGrade(101, 1, "Оцінка вчителя 13", 4.5, "2026-12-01T12:00"),
+		schoolGrade(102, 1, "Контрольна робота 13", 9, "2026-12-01T12:00"),
+	})
+	if len(fresh) != 2 {
+		t.Fatalf("fresh = %v, want [101 102]", itemIDs(fresh))
+	}
+	for _, g := range fresh {
+		switch g.ItemID {
+		case 101:
+			if g.PrevGradeRaw == nil || *g.PrevGradeRaw != 2 {
+				t.Errorf("changed grade carries prev %v, want 2", g.PrevGradeRaw)
+			}
+		case 102:
+			if g.PrevGradeRaw != nil {
+				t.Errorf("new grade carries prev %v, want none", *g.PrevGradeRaw)
+			}
+		}
+	}
+}
+
 func TestACourseAddedMidYearIsSeededSilently(t *testing.T) {
 	st := testStore(t)
 	applySchool(t, st, []model.SchoolCourse{schoolCourse(1, "Алгебра", 0, 0)}, nil)

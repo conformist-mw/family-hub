@@ -583,7 +583,7 @@ for exactly that reason.
   `REMINDER_NAG_TIME` alone, the three menu messages — the morning menu (`MENU_TIME`), the evening check
   (`MENU_EVENING_TIME`) and the weekly dish suggestions
   (`DISH_SUGGEST_DOW`/`_TIME` **and** a configured model), see "The menu" —
-  and the Friday review of the school week (`SCHOOL_MOODLE_REVIEW_DOW`/`_TIME`
+  and the weekly review of the school week (`SCHOOL_MOODLE_REVIEW_DOW`/`_TIME`
   **and** a configured Moodle with a week anchor), see "School grades". They
   are split because HA can send the first and cannot send the others. It reads
   a calendar, so it knows nothing about what was closed. The menu messages have a plainer reason: their
@@ -597,7 +597,7 @@ for exactly that reason.
   message, so it must not answer to a notification flag or to a notify chat
   being configured. The Moodle grades sync is the sixth, also started from
   `main.go`, for the same reason: the grades it stores are what `/grades` and
-  the Friday review read, whether or not there is a bot to announce them.
+  the weekly review read, whether or not there is a bot to announce them.
 - **Billing reminders** (`internal/bot/billing.go`): an hourly ticker that
   warns when a monthly course's paid period is about to run out, so the next
   month gets paid before it starts. How far ahead is the course's own
@@ -1091,7 +1091,7 @@ The school is a distance-learning one on Moodle, and what it gives a parent is
 a gradebook, not a timetable: the calendar, the assignments and the quizzes'
 opening dates are all empty, and the course sections carry no dates. So the bot
 follows grades — a message in the family group when a new one lands, `/grades`
-for the whole picture, and a Friday review of the school week. `internal/moodle`
+for the whole picture, and a weekly review of the school week. `internal/moodle`
 is the client and the sync service; the messages are built in
 `internal/bot/school_moodle.go` by pure formatters that the sync, the store and
 the handlers feed.
@@ -1107,7 +1107,7 @@ the handlers feed.
   the client turns into a typed error. It never logs the username, the pupil's
   name or the token.
 - **Log in on every run.** Each sync and each review logs in afresh instead of
-  keeping a token. At one sync every two hours that is one extra request, and
+  keeping a token. At one sync every twenty minutes that is one extra request, and
   there is no expired-token path to get wrong. The client is not safe for
   concurrent use and the review's clock can fire mid-sync, so one mutex
   serialises them. The review reads the store only once it holds the lock, so
@@ -1121,7 +1121,7 @@ the handlers feed.
   course average already says. A grade is new when its item was not stored or
   its raw value changed. A grade Moodle gives no date is dated by the store at
   the sync that first saw it and keeps that date while its value stands;
-  re-dating it on every sync would drag the same old grade into every Friday
+  re-dating it on every sync would drag the same old grade into every weekly
   review.
 - **A sync is the whole truth, so a gap must not reach the store.** A course
   missing from a sync is deleted with its grades, so a new school year does not
@@ -1144,13 +1144,13 @@ the handlers feed.
   next one would announce the whole year), a course that failed on the first
   sync (the same), and a course added mid-year.
 - **Quiet hours.** No sync between 22:00 and 07:00 in the app's zone, the one
-  at startup included: nobody grades at night, and a midnight message about an
-  afternoon grade is noise. The interval is `SCHOOL_MOODLE_SYNC_INTERVAL`, two
-  hours by default — teachers grade in batches, and a grade two hours old is
-  still news.
+  at startup included. Teachers do grade at night, but a message at one in the
+  morning helps nobody; the first sync at seven announces it. The interval is
+  `SCHOOL_MOODLE_SYNC_INTERVAL`, twenty minutes by default: a low lesson is
+  worth knowing about before the next one, and a sync is some twenty requests.
 - **A failed announcement is lost, on purpose.** There is no `notified_at`. If
   Telegram is down when a sync finds a grade, that message never goes out; the
-  grade is still in `/grades` and in Friday's review. Tracking delivery would
+  grade is still in `/grades` and in the weekly review. Tracking delivery would
   mean a retry loop and its own dedupe for a message whose content is one
   command away.
 - **`/grades` reads the store, never Moodle**, so it answers at once and works
@@ -1159,20 +1159,48 @@ the handlers feed.
   judged on the stored number, not Moodle's text), the average, then the grades
   in order with only the tests in bold — the «ОВ/КР» labels were the hardest
   part of the old list to read.
-- **A new grade is a table too**: subject with its level, the grade, and the
+- **How the school grades a week.** The school told us on the phone, and the
+  gradebook bears it out to the hundredth: a week is out of 12, and each of its
+  lessons is worth an equal share — 12 / lessons that week, so two lessons are
+  up to 6 each. «Оцінка вчителя N» is not one grade but week N's running total:
+  the teacher adds each lesson's points to it, sometimes a day or two late (a
+  jump of 4,5 can be two lessons), may raise or lower it after the pupil argues
+  an answer, and the last points of a week can land on Monday morning. A lesson
+  graded 0 means the pupil did not answer; it is a real grade and caps the week.
+  Moodle's week total is 90% that grade plus 10% the week's «Контрольна робота»
+  (done online, often over the weekend), and the course average is the plain
+  mean of the weeks — so while a week is in progress its partial total drags
+  the average down.
+- **A teacher's weekly grade is announced as lesson points**: per subject the
+  points the sync added («+2,5», «0», «−1» for a correction — the store hands
+  over the value it held), the week's total, and the most it can still reach.
+  The lessons of the week are the `lesson` modules in its «Тиждень N» section,
+  read live by the sync only for the courses with such a grade; a course that
+  cannot be read is announced without the ceiling. Which lessons are graded
+  nobody says, so the count is the fewest that explain the total — at least
+  one, and no fewer than total / per-lesson rounded up. The ceiling can come
+  out too high but never too low, so a warning may come late, never falsely. A
+  week that can no longer reach 7 (where «достатній» starts) is marked ⚠️ with
+  a line naming the lessons left to make up for it. A grade of a past week
+  says which week and, its lessons being over, counts as that week's result.
+  The average is left out: mid-week it moves with every lesson.
+- **Any other new grade is a table too**: subject with its level, the grade, and the
   average as the sync moved it («7,5 → 6,3»). The "was" is the course's
   average_text read in the same transaction before the sync overwrites it, so
-  it needs no column of its own. The grade's kind («Оцінка вчителя») goes under
+  it needs no column of its own. The grade's kind («Контрольна робота») goes under
   the table, or beside each grade when one sync brings several kinds; the
   item's running number never shows — «ОВ 12 — 4» read as two grades.
-- **The Friday review is the same table** with one more column: subject with
+- **The weekly review is the same table as `/grades`** with one more column: subject with
   its level, the average, the week's quizzes graded («1/2»; «—» when the week
   has none, «?» when its contents could not be read) and the grades given that
   week, tests in bold, weakest average first. A line of «Предмет — оцінено 0/2
   тестів · сер. 8,2» per subject with the grades on a second line read as a
-  wall of text, and «ОВ 12 — 4» as two grades. `/review` builds the same
-  message for the current week and sends it to the chat that asked — to check
-  it privately or post it again — reading Moodle live like the clock does.
+  wall of text, and «ОВ 12 — 4» as two grades. A week is settled only on
+  Monday morning (weekend tests, late lesson points), so from Monday to
+  Thursday the review covers the week before and from Friday to Sunday the
+  current one; the clock runs on Monday at noon. `/review` builds the same
+  message and sends it to the chat that asked — to check it privately or post
+  it again — reading Moodle live like the clock does.
 - **`/grades`, the new grades and the review are rich messages.** Tables exist only in Bot API rich messages
   (`sendRichMessage`, Rich HTML style), sent as `tele.InputRichMessage`. One
   rich message holds 32768 characters, far more than a year of grades, so it
@@ -1212,7 +1240,8 @@ the handlers feed.
   average, rather than costing the whole message. A failed login sends nothing,
   because an empty review would read as a quiet week. For the same reason a
   review before the first successful sync says there is nothing synced yet,
-  and one whose last good sync is older than two intervals plus the night pause
+  and one whose last good sync is older than two intervals (at least three
+  hours) plus the night pause
   opens with a warning that the week may be missing grades. A course with no
   quizzes that week and no grades is left out. A week before the anchor (the
   summer before the year starts) gets no review at all.

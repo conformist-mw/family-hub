@@ -285,6 +285,51 @@ func TestSyncNotifiesNewGradesOfKnownCourses(t *testing.T) {
 	}
 }
 
+// A teacher's weekly grade that moved is announced with the value it had and
+// the lessons of its week, counted in that week's section of the course.
+func TestSyncAnnouncesWeeklyGradeWithItsLessons(t *testing.T) {
+	f := newSyncFixture(t, day)
+	f.site.set("202", physicsItemsWith("2.5"))
+	f.syncOK(t)
+
+	f.site.mu.Lock()
+	f.site.courseBody[courseKey(fnContents, "202")] = `[
+ {"id":1,"name":"Тиждень 10","modules":[{"instance":1,"modname":"lesson"}]},
+ {"id":2,"name":"Тиждень 11. Сила","modules":[
+  {"instance":11,"modname":"lesson"},{"instance":12,"modname":"label"},
+  {"instance":13,"modname":"lesson"},{"instance":601,"modname":"quiz"},
+  {"instance":14,"modname":"lesson"}]}]`
+	f.site.mu.Unlock()
+	f.site.set("202", physicsItemsWith("6.5"))
+	f.syncOK(t)
+
+	if len(f.sent) != 1 || len(f.sent[0]) != 1 {
+		t.Fatalf("sent %+v, want one grade", f.sent)
+	}
+	g := f.sent[0][0]
+	if g.ItemID != 4001 || g.PrevGradeRaw == nil || *g.PrevGradeRaw != 2.5 || g.WeekLessons != 3 {
+		t.Fatalf("fresh grade = %+v, want 4001 from 2.5 with 3 lessons", g)
+	}
+}
+
+// A course whose contents cannot be read still has its grade announced, only
+// without the week's lessons.
+func TestSyncAnnouncesWeeklyGradeWhenLessonsUnreadable(t *testing.T) {
+	f := newSyncFixture(t, day)
+	f.site.set("202", physicsItemsWith("2.5"))
+	f.syncOK(t)
+
+	f.site.mu.Lock()
+	f.site.courseStatus[courseKey(fnContents, "202")] = http.StatusInternalServerError
+	f.site.mu.Unlock()
+	f.site.set("202", physicsItemsWith("6.5"))
+	f.syncOK(t)
+
+	if len(f.sent) != 1 || len(f.sent[0]) != 1 || f.sent[0][0].WeekLessons != 0 {
+		t.Fatalf("sent %+v, want the grade with no lessons", f.sent)
+	}
+}
+
 func TestSyncWithoutNotifyStillStores(t *testing.T) {
 	f := newSyncFixture(t, day)
 	f.svc.SetNotify(nil)

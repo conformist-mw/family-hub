@@ -60,13 +60,13 @@ func assertContainsAll(t *testing.T, text string, want ...string) {
 
 func TestFormatNewGrades(t *testing.T) {
 	text := formatNewGrades([]model.SchoolGrade{
-		{Name: "Оцінка вчителя 12", GradeRaw: 4, GradeText: "4,0", CourseName: "Історія & право",
+		{Name: "Контрольна робота 12", GradeRaw: 4, GradeText: "4,0", CourseName: "Історія & право",
 			CourseAverage: "6,3", CoursePrevAverage: "7,5", CourseAverageNum: avgOf(6.3)},
-	})
+	}, 13)
 	want := `<h4>🆕 Нова оцінка</h4>` +
 		`<table compact><tr><th>Предмет</th><th align="center">Оцінка</th><th align="center">Середній</th></tr>` +
 		`<tr><td>🟡 Історія &amp; право</td><td align="center"><b>4</b></td><td align="center">7,5 → 6,3</td></tr>` +
-		`</table><footer>Оцінка вчителя</footer>`
+		`</table><footer>Контрольна робота</footer>`
 	if text != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", text, want)
 	}
@@ -78,14 +78,11 @@ func TestFormatNewGradesMixedKinds(t *testing.T) {
 	text := formatNewGrades([]model.SchoolGrade{
 		{Name: "Контрольна робота 3", GradeText: "10,0", CourseName: "Фізика",
 			CourseAverage: "8,0", CoursePrevAverage: "8", CourseAverageNum: avgOf(8)},
-		{Name: "Оцінка вчителя 1", GradeText: "2,2", CourseName: "Хімія",
-			CourseAverage: "2,2", CourseAverageNum: avgOf(2.2)},
 		{Name: "Тест <вступ>", GradeText: "9", CourseName: "Історія"},
-	})
-	want := `<h4>🆕 Нові оцінки · 3</h4>` +
+	}, 13)
+	want := `<h4>🆕 Нові оцінки · 2</h4>` +
 		`<table compact><tr><th>Предмет</th><th align="center">Оцінка</th><th align="center">Середній</th></tr>` +
 		`<tr><td>🟢 Фізика</td><td align="center"><b>10</b> <i>КР</i></td><td align="center">8</td></tr>` +
-		`<tr><td>🔴 Хімія</td><td align="center"><b>2,2</b> <i>ОВ</i></td><td align="center">2,2</td></tr>` +
 		`<tr><td>Історія</td><td align="center"><b>9</b> <i>Тест &lt;вступ&gt;</i></td><td align="center"></td></tr>` +
 		`</table>`
 	if text != want {
@@ -94,8 +91,69 @@ func TestFormatNewGradesMixedKinds(t *testing.T) {
 }
 
 func TestFormatNewGradesEmpty(t *testing.T) {
-	if got := formatNewGrades(nil); got != "" {
+	if got := formatNewGrades(nil, 13); got != "" {
 		t.Fatalf("no grades should give no message, got %q", got)
+	}
+}
+
+// The teacher's weekly grades are lesson points: what this sync added, the
+// week's total, and what the week can still reach; a week that can no longer
+// make 7 is warned about. Other grades follow in their own table.
+func TestFormatNewGradesLessonPoints(t *testing.T) {
+	text := formatNewGrades([]model.SchoolGrade{
+		// First lesson of two graded 0: the week can reach 6 at most.
+		{Name: "Оцінка вчителя 13", GradeRaw: 0, GradeText: "0,0", CourseName: "Біологія", WeekLessons: 2},
+		// Four lessons, 3 points each: 2 → 4,5 is two lessons graded, two left.
+		{Name: "Оцінка вчителя 13", GradeRaw: 4.5, GradeText: "4,5", CourseName: "Англійська",
+			PrevGradeRaw: avgOf(2), WeekLessons: 4},
+		// A correction of last week, its lessons all graded.
+		{Name: "Оцінка вчителя 12", GradeRaw: 5, GradeText: "5,0", CourseName: "Геометрія",
+			PrevGradeRaw: avgOf(6), WeekLessons: 2},
+		// The week's lessons could not be read: no ceiling.
+		{Name: "Оцінка вчителя 13", GradeRaw: 4, GradeText: "4,0", CourseName: "Фізика"},
+		{Name: "Контрольна робота 12", GradeRaw: 12, GradeText: "12,0", CourseName: "Алгебра",
+			CourseAverage: "6,5", CoursePrevAverage: "6,3", CourseAverageNum: avgOf(6.5)},
+	}, 13)
+	want := `<h4>📝 Бали за уроки</h4>` +
+		`<table compact><tr><th>Предмет</th><th align="center">Додано</th>` +
+		`<th align="center">За тиждень</th><th align="center">Можливо</th></tr>` +
+		`<tr><td>Біологія</td><td align="center"><b>0</b></td><td align="center">0</td><td align="center">⚠️ 6</td></tr>` +
+		`<tr><td>Англійська</td><td align="center"><b>+2,5</b></td><td align="center">4,5</td><td align="center">10,5</td></tr>` +
+		`<tr><td>Геометрія · тиж. 12</td><td align="center"><b>−1</b></td><td align="center">5</td><td align="center">⚠️ 5</td></tr>` +
+		`<tr><td>Фізика</td><td align="center"><b>+4</b></td><td align="center">4</td><td align="center">—</td></tr>` +
+		`</table>` +
+		`<p>⚠️ Біологія: цього тижня вже не більше 6 з 12 — на наступному уроці треба постаратися.</p>` +
+		`<p>⚠️ Геометрія: уроки тижня оцінено, вийшло 5 з 12.</p>` +
+		`<p><i>За тиждень — до 12 балів, кожен урок — рівна частка. Максимум за урок: Біологія 6, Англійська 3, Геометрія 6.</i></p>` +
+		`<h4>🆕 Нова оцінка</h4>` +
+		`<table compact><tr><th>Предмет</th><th align="center">Оцінка</th><th align="center">Середній</th></tr>` +
+		`<tr><td>🟡 Алгебра</td><td align="center"><b>12</b></td><td align="center">6,3 → 6,5</td></tr>` +
+		`</table><footer>Контрольна робота</footer>`
+	if text != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", text, want)
+	}
+}
+
+func TestReachOfWeek(t *testing.T) {
+	for _, tc := range []struct {
+		total   float64
+		lessons int
+		ceiling float64
+		left    int
+	}{
+		{0, 2, 6, 1},     // one lesson graded nothing
+		{6, 2, 12, 1},    // a full first lesson
+		{6.5, 2, 6.5, 0}, // more than one lesson's worth: both graded
+		{2.5, 3, 10.5, 2},
+		{4.5, 4, 10.5, 2},
+		{12, 4, 12, 0},
+		{0, 1, 0, 0},
+		{13, 2, 12, 0}, // above the maximum: capped, nothing left
+	} {
+		got := reachOfWeek(tc.total, tc.lessons)
+		if got.ceiling != tc.ceiling || got.left != tc.left {
+			t.Errorf("reachOfWeek(%v, %d) = %+v, want ceiling %v, left %d", tc.total, tc.lessons, got, tc.ceiling, tc.left)
+		}
 	}
 }
 
@@ -432,7 +490,7 @@ func TestNotifyNewGrades(t *testing.T) {
 		sent := fakeTelegram(t, b)
 		b.NotifyNewGrades(fresh)
 		got := sent()
-		if len(got) != 1 || got[0].ChatID != "-100" || got[0].Rich.HTML != formatNewGrades(fresh) {
+		if len(got) != 1 || got[0].ChatID != "-100" || got[0].Rich.HTML != formatNewGrades(fresh, -1) {
 			t.Fatalf("sent %+v", got)
 		}
 	})
@@ -556,6 +614,22 @@ func TestReviewCommandAnswersInTheChat(t *testing.T) {
 		t.Fatalf("sent %+v, want one message to chat 42", got)
 	}
 	assertContainsAll(t, got[0].Rich.HTML, "<h3>📅 Тиждень 12 · 23.11–29.11</h3>", `<td align="center">1/2</td>`)
+}
+
+// From Monday to Thursday the review is about the week just gone.
+func TestReviewOnMondayCoversTheWeekBefore(t *testing.T) {
+	var logins atomic.Int32
+	b, sent := reviewBot(t, fakeMoodle(t, nil, &logins, false))
+	monday := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	c := b.b.NewContext(tele.Update{Message: &tele.Message{Chat: &tele.Chat{ID: 42}, Text: "/review"}})
+	if err := b.reviewInChat(c, monday); err != nil {
+		t.Fatalf("reviewInChat: %v", err)
+	}
+	got := sent()
+	if len(got) != 1 {
+		t.Fatalf("sent %+v, want one review", got)
+	}
+	assertContainsAll(t, got[0].Rich.HTML, "<h3>📅 Тиждень 12 · 23.11–29.11</h3>")
 }
 
 func TestReviewCommandWhenMoodleFails(t *testing.T) {

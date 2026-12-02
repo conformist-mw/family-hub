@@ -45,6 +45,32 @@ type SchoolGrade struct {
 	// number (for its level) and as Moodle wrote it before that sync.
 	CourseAverageNum  *float64
 	CoursePrevAverage string
+	// Also only on new grades: the value before this sync (nil for a grade
+	// seen for the first time), and for a teacher's grade the number of
+	// lessons in its week (0 when it could not be read).
+	PrevGradeRaw *float64
+	WeekLessons  int
+}
+
+// WeekGradeMax is the most a week's teacher's grade can reach. Each lesson of
+// the week is worth an equal share of it, so a lesson's grade is out of
+// WeekGradeMax / lessons that week.
+const WeekGradeMax = 12.0
+
+var teacherGrade = regexp.MustCompile(`^Оцінка вчителя\s+(\d+)$`)
+
+// TeacherGradeWeek reports whether a grade item is the teacher's grade of a
+// school week ("Оцінка вчителя 13") and which week. That item is not one
+// grade but the week's running total: the teacher adds each lesson's points
+// to it, sometimes days late, and it is final only once the week's lessons
+// are all graded.
+func TeacherGradeWeek(name string) (int, bool) {
+	m := teacherGrade.FindStringSubmatch(strings.TrimSpace(name))
+	if m == nil {
+		return 0, false
+	}
+	n, err := strconv.Atoi(m[1])
+	return n, err == nil
 }
 
 var trailingGradeNumber = regexp.MustCompile(`\s+\d+$`)

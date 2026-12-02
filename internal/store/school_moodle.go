@@ -128,6 +128,10 @@ func (s *Store) ApplySchoolSync(courses []model.SchoolCourse, grades []model.Sch
 		c := byID[g.CourseID]
 		g.CourseName, g.CourseAverage = c.Name, c.AverageText
 		g.CourseAverageNum, g.CoursePrevAverage = c.Average, wasAverage
+		if had {
+			prev := old.raw
+			g.PrevGradeRaw = &prev
+		}
 		fresh = append(fresh, g)
 	}
 

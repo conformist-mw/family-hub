@@ -1174,11 +1174,18 @@ the handlers feed.
   mean of the weeks — so while a week is in progress its partial total drags
   the average down.
 - **A teacher's weekly grade is announced as lesson points**: per subject the
-  points the sync added («+2,5», «0», «−1» for a correction — the store hands
-  over the value it held), the week's total, and the most it can still reach.
-  The lessons of the week are the `lesson` modules in its «Тиждень N» section,
-  read live by the sync only for the courses with such a grade; a course that
-  cannot be read is announced without the ceiling. Which lessons are graded
+  points the sync added, set against the most that lesson could bring
+  («🟡 +1,2 з 2,4», «🔴 0 з 6», «−1» for a correction — the store hands over
+  the value it held) and coloured by the school's levels on that share of 12;
+  a jump bigger than a lesson is out of the fewest lessons that hold it. Then
+  the week's total, and the most it can still reach. The lessons a week are
+  the timetable's, from the school's report portal (see "The next school
+  day"): the commonest count over the four weeks before this one, a week
+  without any left out as a holiday. Moodle's `lesson` pages were counted
+  first and were wrong — they are topics, and algebra's five lessons a week
+  had two. The sync reads the portal only when a teacher's grade is among the
+  new ones; without it, or when it fails, the grade is announced without the
+  share and the ceiling. Which lessons are graded
   nobody says, so the count is the fewest that explain the total — at least
   one, and no fewer than total / per-lesson rounded up. The ceiling can come
   out too high but never too low, so a warning may come late, never falsely. A
@@ -1197,7 +1204,20 @@ the handlers feed.
   has none, «?» when its contents could not be read) and the grades given that
   week, tests in bold, weakest average first. A line of «Предмет — оцінено 0/2
   тестів · сер. 8,2» per subject with the grades on a second line read as a
-  wall of text, and «ОВ 12 — 4» as two grades. A week is settled only on
+  wall of text, and «ОВ 12 — 4» as two grades. Under it, the **quarter
+  forecast**: per subject the quarter's average over the weeks up to the
+  reviewed one, the most it can still reach if every week left gets 12, and
+  the average the weeks left need for the next level (4, 7, 10; at the top,
+  to hold 10) — «на 4 — по 8», «на 7 не вийде». The quarter's grade is the
+  plain mean of its graded weeks, so both are arithmetic on the week totals:
+  with sum over k graded weeks and r left, (sum + 12r)/(k + r) and
+  (T(k + r) − sum)/r. The weeks come from the course's gradebook, read live
+  with its contents: Moodle lists a quarter's category right before its
+  weeks, which is the only way the API tells which quarter a week is in. The
+  week after the reviewed one counts as left even with points in it — on
+  Monday it holds a lesson or two — and a holiday week counts as left too,
+  so the ceiling errs high. A course whose gradebook cannot be read just has
+  no forecast line. A week is settled only on
   Monday morning (weekend tests, late lesson points), so from Monday to
   Thursday the review covers the week before and from Friday to Sunday the
   current one; the clock runs on Monday at noon. `/review` builds the same

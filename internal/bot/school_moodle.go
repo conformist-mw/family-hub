@@ -176,7 +176,7 @@ func formatLessonPoints(grades []model.SchoolGrade, week int) string {
 	sb.WriteString("<h4>📝 Бали за уроки</h4>")
 	sb.WriteString(`<table compact><tr><th>Предмет</th><th align="center">Додано</th>` +
 		`<th align="center">За тиждень</th><th align="center">Можливо</th></tr>`)
-	var perLesson, warnings []string
+	var warnings []string
 	for _, g := range grades {
 		n, _ := model.TeacherGradeWeek(g.Name)
 		name := html.EscapeString(g.CourseName)
@@ -184,7 +184,7 @@ func formatLessonPoints(grades []model.SchoolGrade, week int) string {
 		if week >= 0 && n != week {
 			subject += fmt.Sprintf(" · тиж. %d", n)
 		}
-		reach := "—"
+		reach, added := "—", pointsAdded(g, 0)
 		if g.WeekLessons > 0 {
 			wr := reachOfWeek(g.GradeRaw, g.WeekLessons)
 			if week >= 0 && n < week {
@@ -192,24 +192,21 @@ func formatLessonPoints(grades []model.SchoolGrade, week int) string {
 				wr.ceiling, wr.left = g.GradeRaw, 0
 			}
 			reach = model.FormatGrade(wr.ceiling)
-			perLesson = append(perLesson, name+" "+model.FormatGrade(wr.perLesson))
+			added = pointsAdded(g, wr.perLesson)
 			if wr.ceiling < goodWeek {
 				reach = "⚠️ " + reach
 				warnings = append(warnings, weekWarning(name, wr))
 			}
 		}
 		fmt.Fprintf(&sb, `<tr><td>%s</td><td align="center"><b>%s</b></td><td align="center">%s</td><td align="center">%s</td></tr>`,
-			subject, pointsAdded(g), html.EscapeString(tidyGrade(g.GradeText)), reach)
+			subject, added, html.EscapeString(tidyGrade(g.GradeText)), reach)
 	}
 	sb.WriteString("</table>")
 	for _, w := range warnings {
 		fmt.Fprintf(&sb, "<p>%s</p>", w)
 	}
-	note := "За тиждень — до 12 балів, кожен урок — рівна частка."
-	if len(perLesson) > 0 {
-		note += " Максимум за урок: " + strings.Join(perLesson, ", ") + "."
-	}
-	fmt.Fprintf(&sb, "<p><i>%s</i></p>", note)
+	sb.WriteString("<p><i>За тиждень — до 12 балів, кожен урок — рівна частка: " +
+		"12 ділиться на уроки предмета за тиждень за розкладом школи.</i></p>")
 	return sb.String()
 }
 
@@ -253,8 +250,12 @@ func weekWarning(subject string, wr weekReach) string {
 }
 
 // pointsAdded is what this sync changed a weekly grade by: «+2,5», «0» for a
-// lesson graded nothing, «−1» when the teacher lowered it.
-func pointsAdded(g model.SchoolGrade) string {
+// lesson graded nothing, «−1» when the teacher lowered it. With what a lesson
+// is worth (perLesson > 0) a rise or a zero is set against the most it could
+// have been — «🟡 +1,2 з 2,4» — coloured by the school's levels on that
+// share of 12. Points for two lessons entered at once are out of two
+// lessons' worth: the fewest that hold them.
+func pointsAdded(g model.SchoolGrade, perLesson float64) string {
 	prev := 0.0
 	if g.PrevGradeRaw != nil {
 		prev = *g.PrevGradeRaw
@@ -262,13 +263,18 @@ func pointsAdded(g model.SchoolGrade) string {
 	d := g.GradeRaw - prev
 	s := model.FormatGrade(math.Abs(d))
 	switch {
-	case s == "0":
-		return "0"
-	case d > 0:
-		return "+" + s
-	default:
+	case d < 0 && s != "0":
 		return "−" + s
+	case s != "0":
+		s = "+" + s
 	}
+	if perLesson <= 0 {
+		return s
+	}
+	lessons := max(1, math.Ceil(d/perLesson-1e-9))
+	outOf := min(model.WeekGradeMax, lessons*perLesson)
+	share := max(0, d) / outOf * model.WeekGradeMax
+	return gradeLevel(&share) + " " + s + " з " + model.FormatGrade(outOf)
 }
 
 // formatOtherGrades is the Rich HTML table of the new grades that are not a
@@ -502,6 +508,9 @@ func formatWeekReview(week moodle.Week, report moodle.WeekReport) string {
 	}
 	sb.WriteString("</table>")
 
+	forecast, forecastNote := formatQuarterForecast(week.N, report.Courses)
+	sb.WriteString(forecast)
+
 	foot := []string{"Тести — скільки тестів тижня вже оцінено.", "Жирним — контрольні."}
 	if unavailable {
 		foot = append(foot, "«?» — Moodle не віддав прогрес.")
@@ -509,8 +518,130 @@ func formatWeekReview(week moodle.Week, report moodle.WeekReport) string {
 	if len(noSection) > 0 {
 		foot = append(foot, fmt.Sprintf("Без секції «Тиждень %d»: %s.", week.N, strings.Join(noSection, ", ")))
 	}
+	if forecastNote != "" {
+		foot = append(foot, forecastNote)
+	}
 	fmt.Fprintf(&sb, "<footer>%s</footer>", strings.Join(foot, " "))
 	return sb.String()
+}
+
+// gradeLevels are where the school's levels start: середній, достатній,
+// високий. A forecast aims at the next one up.
+var gradeLevels = []float64{4, 7, 10}
+
+// quarterOutlook is where a subject's quarter stands after a week and how far
+// it can still go.
+type quarterOutlook struct {
+	current float64 // the average of the graded weeks
+	ceiling float64 // the average if every week left gets 12
+	target  float64 // the next level up, or the top one to hold
+	need    float64 // the average the weeks left need to reach target
+	left    int     // weeks of the quarter after this one
+}
+
+// outlookOf works out a quarter's outlook after week n. The quarter's grade
+// is the plain average of its graded weeks, so with sum over k graded weeks
+// and r weeks left, the most it can reach is (sum + 12r)/(k + r), and
+// reaching T needs (T(k + r) − sum)/r a week. Only weeks up to n count as
+// graded: a later one is still being graded (the review runs on Monday, when
+// the new week has a lesson or two in it) and counts as left. Weeks the
+// school will not grade (a holiday) count as left too, so the ceiling is
+// optimistic, never too low. ok is false while no week up to n is graded.
+func outlookOf(q moodle.Quarter, n int) (quarterOutlook, bool) {
+	var o quarterOutlook
+	k, sum := 0, 0.0
+	for _, w := range q.Weeks {
+		v, graded := q.Graded[w]
+		switch {
+		case w > n:
+			o.left++
+		case graded:
+			k++
+			sum += v
+		}
+	}
+	if k == 0 {
+		return quarterOutlook{}, false
+	}
+	o.current = sum / float64(k)
+	o.target = gradeLevels[len(gradeLevels)-1]
+	for _, l := range gradeLevels {
+		if o.current < l {
+			o.target = l
+			break
+		}
+	}
+	total := float64(k + o.left)
+	o.ceiling = (sum + model.WeekGradeMax*float64(o.left)) / total
+	if o.left > 0 {
+		o.need = (o.target*total - sum) / float64(o.left)
+	}
+	return o, true
+}
+
+// formatQuarterForecast is the review's forecast of the quarter: per subject
+// the quarter's average, the most it can still reach, and what the weeks left
+// need for the next level, weakest first. note goes to the footer; both are
+// "" when no subject has a graded week in a quarter.
+func formatQuarterForecast(n int, courses []moodle.CourseProgress) (block, note string) {
+	type row struct {
+		name string
+		o    quarterOutlook
+	}
+	var rows []row
+	var q *moodle.Quarter
+	for _, p := range courses {
+		if p.Quarter == nil {
+			continue
+		}
+		o, ok := outlookOf(*p.Quarter, n)
+		if !ok {
+			continue
+		}
+		if q == nil {
+			q = p.Quarter
+		}
+		rows = append(rows, row{p.Name, o})
+	}
+	if len(rows) == 0 {
+		return "", ""
+	}
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].o.current < rows[j].o.current })
+
+	var sb strings.Builder
+	pos, total := 0, len(q.Weeks)
+	for i, w := range q.Weeks {
+		if w <= n {
+			pos = i + 1
+		}
+	}
+	fmt.Fprintf(&sb, "<h4>📈 %s · тиждень %d з %d, лишилось %d</h4>",
+		html.EscapeString(q.Name), pos, total, total-pos)
+	sb.WriteString(`<table compact><tr><th>Предмет</th><th align="center">Зараз</th>` +
+		`<th align="center">Макс.</th><th>Що треба</th></tr>`)
+	for _, r := range rows {
+		o := r.o
+		ceiling, need := "—", "—"
+		if o.left > 0 {
+			ceiling = model.FormatGrade(o.ceiling)
+			target := model.FormatGrade(o.target)
+			switch {
+			case o.need > model.WeekGradeMax:
+				need = "на " + target + " не вийде"
+			case o.need <= 0:
+				need = "на " + target + " — вже є"
+			default:
+				need = "на " + target + " — по " + model.FormatGrade(o.need)
+			}
+		}
+		fmt.Fprintf(&sb, `<tr><td>%s</td><td align="center"><b>%s</b></td><td align="center">%s</td><td>%s</td></tr>`,
+			strings.TrimSpace(gradeLevel(&o.current)+" "+html.EscapeString(r.name)),
+			model.FormatGrade(o.current), ceiling, need)
+	}
+	sb.WriteString("</table>")
+	return sb.String(), fmt.Sprintf("Чверть — середнє оцінок тижнів до %d-го включно. ", n) +
+		"Макс. — якщо всі тижні, що лишилися, на 12. " +
+		"Що треба — середня оцінка за кожен тиждень, що лишився, щоб вийти на наступний рівень (4, 7, 10)."
 }
 
 // averageCell renders a course average for a table, in bold: Moodle's text,

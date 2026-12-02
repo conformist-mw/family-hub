@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -251,50 +252,34 @@ func (s *Service) sync(ctx context.Context) ([]model.SchoolGrade, error) {
 	return fresh, nil
 }
 
-// lessonModule is the module name of a lesson in course contents: one per
-// lesson the timetable holds that week, which is what a teacher's weekly grade
-// is shared out over.
+// lessonModule is the module name of a lesson page in course contents. The
+// pages are the week's topics, not its lessons: a subject taught once a week
+// can have two.
 const lessonModule = "lesson"
 
-// countWeekLessons fills WeekLessons on the new teacher's grades: the lesson
-// modules in that week's section of the course. It reads the contents of each
-// course concerned once. A course that cannot be read is logged and left at 0:
-// the grade is still announced, only without what the week can still reach.
+// countWeekLessons fills WeekLessons on the new teacher's grades: how many
+// lessons a week the subject has, from the timetable of the school's report
+// portal. It reads the portal once, and only when a teacher's grade is among
+// the new ones. Without the portal, or when it cannot be read, the count stays
+// 0: the grade is still announced, only without what a lesson is worth.
 func (s *Service) countWeekLessons(ctx context.Context, fresh []model.SchoolGrade) {
-	sections := map[int64][]Section{}
+	if s.portal == nil || !slices.ContainsFunc(fresh, func(g model.SchoolGrade) bool {
+		_, ok := model.TeacherGradeWeek(g.Name)
+		return ok
+	}) {
+		return
+	}
+	lessons, err := s.portal.Lessons(ctx, s.cfg.Username, s.cfg.Password, s.loc)
+	if err != nil {
+		s.log.Warn("moodle: lessons a week", "err", err)
+		return
+	}
+	now := s.now()
 	for i := range fresh {
-		g := &fresh[i]
-		week, ok := model.TeacherGradeWeek(g.Name)
-		if !ok {
-			continue
-		}
-		secs, read := sections[g.CourseID]
-		if !read {
-			var err error
-			secs, err = s.client.Contents(ctx, g.CourseID)
-			if err != nil {
-				s.log.Warn("moodle: week lessons", "course", g.CourseID, "err", err)
-			}
-			sections[g.CourseID] = secs
-		}
-		g.WeekLessons = weekLessons(secs, week)
-	}
-}
-
-// weekLessons counts the lesson modules in the sections of week n.
-func weekLessons(sections []Section, n int) int {
-	count := 0
-	for _, sec := range sections {
-		if num, ok := sectionWeek(sec.Name); !ok || num != n {
-			continue
-		}
-		for _, m := range sec.Modules {
-			if m.ModName == lessonModule {
-				count++
-			}
+		if _, ok := model.TeacherGradeWeek(fresh[i].Name); ok {
+			fresh[i].WeekLessons = lessonsPerWeek(lessons, fresh[i].CourseName, now)
 		}
 	}
-	return count
 }
 
 func toCourse(c Course, position int, avg CourseAverage) model.SchoolCourse {
@@ -440,6 +425,11 @@ type CourseProgress struct {
 	Unavailable bool
 
 	Grades []model.SchoolGrade // graded within the week, oldest first
+
+	// Quarter is the school quarter the week is in, from the course's
+	// gradebook; nil when the course has none or its gradebook could not be
+	// read — the forecast is then left out, the rest of the line stands.
+	Quarter *Quarter
 }
 
 // weekSection matches a section named after its school week ("Тиждень 12",
@@ -463,7 +453,7 @@ type WeekReport struct {
 }
 
 // weekProgressTimeout bounds the review's reads once it has the client: a
-// login and one contents page per course, each of which the client gives up
+// login and two pages per course (contents and gradebook), each of which the client gives up
 // on after 30 seconds. The wait for a sync in progress comes before it and is
 // not counted, so a long sync does not eat the review's time.
 const weekProgressTimeout = 5 * time.Minute
@@ -511,6 +501,10 @@ func (s *Service) WeekProgress(ctx context.Context, week Week) (WeekReport, erro
 	if err := s.client.Login(ctx, s.cfg.Username, s.cfg.Password); err != nil {
 		return WeekReport{}, err
 	}
+	info, err := s.client.SiteInfo(ctx)
+	if err != nil {
+		return WeekReport{}, err
+	}
 
 	report.Courses = make([]CourseProgress, 0, len(courses))
 	for _, c := range courses {
@@ -528,9 +522,29 @@ func (s *Service) WeekProgress(ctx context.Context, week Week) (WeekReport, erro
 			s.log.Warn("moodle: week progress", "course", c.ID, "err", err)
 			p.Unavailable = true
 		}
+		if !p.NotWeekly && !p.Unavailable {
+			s.courseQuarter(ctx, &p, info.UserID, week.N)
+		}
+		if ctx.Err() != nil {
+			return WeekReport{}, ctx.Err()
+		}
 		report.Courses = append(report.Courses, p)
 	}
 	return report, nil
+}
+
+// courseQuarter fills the quarter week n is in from the course's gradebook.
+// A gradebook that cannot be read only costs the forecast, so it is logged
+// and left out.
+func (s *Service) courseQuarter(ctx context.Context, p *CourseProgress, userID int64, n int) {
+	items, err := s.client.GradeItems(ctx, p.CourseID, userID)
+	if err != nil {
+		s.log.Warn("moodle: week progress quarter", "course", p.CourseID, "err", err)
+		return
+	}
+	if q, ok := quarterOf(items, n); ok {
+		p.Quarter = &q
+	}
 }
 
 // lastSync is the latest synced_at among the stored courses (every course of

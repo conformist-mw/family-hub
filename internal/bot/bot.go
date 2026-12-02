@@ -100,6 +100,11 @@ type Config struct {
 	// is no N.
 	SchoolReviewDOW  int
 	SchoolReviewTime string
+
+	// SchoolTomorrowTime is when the bot posts the next school day's plan,
+	// on evenings before one; "" disables it. Like /tomorrow it needs the
+	// report portal for the timetable and the week anchor for the topics.
+	SchoolTomorrowTime string
 }
 
 // menuEnabled and menuEveningEnabled gate on a configured time alone: the
@@ -135,6 +140,17 @@ func (c Config) reviewCommandEnabled() bool {
 	return c.Moodle != nil && c.Moodle.HasWeekAnchor()
 }
 
+// tomorrowCommandEnabled: /tomorrow takes the timetable from the report portal
+// and the topics from the week the anchor names.
+func (c Config) tomorrowCommandEnabled() bool {
+	return c.Moodle != nil && c.Moodle.HasWeekAnchor() && c.Moodle.HasPortal()
+}
+
+// schoolTomorrowEnabled adds the evening clock to what /tomorrow needs.
+func (c Config) schoolTomorrowEnabled() bool {
+	return c.SchoolTomorrowTime != "" && c.tomorrowCommandEnabled()
+}
+
 type Bot struct {
 	b       *tele.Bot
 	cfg     Config
@@ -162,6 +178,9 @@ type Bot struct {
 	// message built off the ticker's goroutine: it reads a page per course
 	// from Moodle and first waits out any sync in progress.
 	schoolReviewRunning atomic.Bool
+
+	// schoolTomorrowRunning guards the evening plan the same way.
+	schoolTomorrowRunning atomic.Bool
 
 	// paidTaps holds the warnings whose "оплатив" button has been taken, so a
 	// double tap records one payment, not two. In memory only: the tap edits
@@ -322,6 +341,9 @@ func New(cfg Config, st *store.Store, parser *parse.Parser, logger *slog.Logger)
 	if cfg.reviewCommandEnabled() {
 		tb.Handle("/review", bot.cmdReview)
 	}
+	if cfg.tomorrowCommandEnabled() {
+		tb.Handle("/tomorrow", bot.cmdTomorrow)
+	}
 
 	// Populate the "/" menu — how the group discovers the appointment commands
 	// (best-effort; a network hiccup here must not block startup).
@@ -343,6 +365,9 @@ func New(cfg Config, st *store.Store, parser *parse.Parser, logger *slog.Logger)
 	}
 	if cfg.reviewCommandEnabled() {
 		cmds = append(cmds, tele.Command{Text: "review", Description: "Огляд шкільного тижня"})
+	}
+	if cfg.tomorrowCommandEnabled() {
+		cmds = append(cmds, tele.Command{Text: "tomorrow", Description: "Що завтра в школі: уроки, теми, що спитати"})
 	}
 	cmds = append(cmds,
 		tele.Command{Text: "week", Description: "Записи на найближчий тиждень"},

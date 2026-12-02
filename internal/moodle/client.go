@@ -248,10 +248,11 @@ type Section struct {
 
 // Module is one activity or resource in a section. Instance is the activity's
 // own id, which a grade item's iteminstance refers to; ModName is its type
-// ("quiz", "lesson", "label").
+// ("quiz", "lesson", "label"); Name its title ("Урок 21. Будова генів").
 type Module struct {
 	Instance int64  `json:"instance"`
 	ModName  string `json:"modname"`
+	Name     string `json:"name"`
 }
 
 // Contents returns the sections of one course with their modules.

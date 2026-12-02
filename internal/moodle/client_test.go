@@ -319,7 +319,7 @@ func TestContents(t *testing.T) {
 	if week.Name != "Тиждень 12. Квадратні рівняння" || len(week.Modules) != 3 {
 		t.Fatalf("week section = %+v", week)
 	}
-	if m := week.Modules[0]; m != (Module{Instance: 501, ModName: "lesson"}) {
+	if m := week.Modules[0]; m != (Module{Instance: 501, ModName: "lesson", Name: "Урок 1"}) {
 		t.Errorf("module = %+v", m)
 	}
 	if m := week.Modules[2]; m.ModName != "label" {

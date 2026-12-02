@@ -74,6 +74,9 @@ func (b *Bot) helpText() string {
 		if b.cfg.reviewCommandEnabled() {
 			lines = append(lines, "/review — огляд тижня: тести й оцінки по предметах")
 		}
+		if b.cfg.tomorrowCommandEnabled() {
+			lines = append(lines, "/tomorrow — що завтра в школі: уроки, теми тижня, де слабко")
+		}
 		lines = append(lines, "")
 	}
 	lines = append(lines,

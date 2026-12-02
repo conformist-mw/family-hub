@@ -1,0 +1,81 @@
+package moodle
+
+import (
+	"sort"
+	"strings"
+	"time"
+	"unicode"
+)
+
+// scheduleLookback is how far back a weekday's lessons are looked for. The
+// timetable repeats week to week, so the last time that weekday had lessons
+// is the timetable for it; four weeks reach past a holiday week or two.
+const scheduleLookback = 28
+
+// ScheduledLesson is one lesson the timetable holds on a coming day.
+type ScheduledLesson struct {
+	Start   time.Time
+	Subject string // the course's name as model.CourseName gives it
+}
+
+// nextSchoolDay is the first day after now's that the timetable has lessons
+// on, with those lessons, read off the lessons that took place: a day's
+// timetable is what the same weekday held the last time it held anything.
+// Only days before today count, since today's lessons reach the portal hours
+// after they end and a half-recorded day would pass for a short one. ok is
+// false when nothing in the coming week has a weekday with recent lessons.
+//
+// A holiday on the day itself is not known anywhere, so it is predicted as an
+// ordinary day.
+func nextSchoolDay(lessons []PortalLesson, now time.Time) (day time.Time, sched []ScheduledLesson, ok bool) {
+	loc := now.Location()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+	byDate := map[time.Time][]PortalLesson{}
+	for _, l := range lessons {
+		s := l.Start.In(loc)
+		d := time.Date(s.Year(), s.Month(), s.Day(), 0, 0, 0, 0, loc)
+		if d.Before(today) && !d.Before(today.AddDate(0, 0, -scheduleLookback)) {
+			byDate[d] = append(byDate[d], l)
+		}
+	}
+	for ahead := 1; ahead <= 7; ahead++ {
+		target := today.AddDate(0, 0, ahead)
+		for back := 7 - ahead; back < scheduleLookback; back += 7 {
+			// back+ahead is a multiple of 7: the same weekday, back days ago.
+			past, held := byDate[today.AddDate(0, 0, -back)]
+			if back == 0 || !held {
+				continue
+			}
+			return target, onDay(past, target), true
+		}
+	}
+	return time.Time{}, nil, false
+}
+
+// onDay moves a past day's lessons to day, keeping their clock times, in
+// order of time.
+func onDay(past []PortalLesson, day time.Time) []ScheduledLesson {
+	out := make([]ScheduledLesson, 0, len(past))
+	for _, l := range past {
+		s := l.Start.In(day.Location())
+		out = append(out, ScheduledLesson{
+			Start:   time.Date(day.Year(), day.Month(), day.Day(), s.Hour(), s.Minute(), 0, 0, day.Location()),
+			Subject: subjectOf(l.Group),
+		})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Start.Before(out[j].Start) })
+	return out
+}
+
+// subjectOf drops the class group from a CRM group name ("Алгебра 9-А" →
+// "Алгебра"), which leaves the name Moodle's course has once
+// model.CourseName drops its class number. Only a last word with a digit in it
+// is a group; a name without one is kept whole.
+func subjectOf(group string) string {
+	group = strings.TrimSpace(group)
+	i := strings.LastIndexFunc(group, unicode.IsSpace)
+	if i < 0 || !strings.ContainsFunc(group[i:], unicode.IsDigit) {
+		return group
+	}
+	return strings.TrimSpace(group[:i])
+}

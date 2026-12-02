@@ -495,8 +495,8 @@ for exactly that reason.
   Unknown chats receive a short "доступ запрещён".
 - Commands: `/start`, `/help`, `/balance`, `/stats`, `/add` (lessons),
   `/visit`, `/week`, `/list` (appointments), `/app` (Mini App) and, when
-  Moodle is configured, `/grades` and, with the week anchor, `/review` (see
-  "School grades"). The "/" menu is set
+  Moodle is configured, `/grades` and, with the week anchor, `/review` and —
+  with the report portal too — `/tomorrow` (see "School grades"). The "/" menu is set
   on startup.
 - **Opening the Mini App from the group** (`internal/bot/miniapp.go`): a menu
   button and an inline `web_app` button are both private-chat only, so what
@@ -577,14 +577,16 @@ for exactly that reason.
   lesson reminders (below), `RunDigests` (`internal/bot/digests.go`),
   `RunCostPrompts` for the above, and `RunBillingReminders` (below). All four
   need a configured notify chat.
-- `RunDigests` hosts seven wall-clock messages with **separate** gates: the
+- `RunDigests` hosts eight wall-clock messages with **separate** gates: the
   appointment daily/weekly digests, gated by `NOTIFICATIONS_ENABLED` (off in
   prod — HA owns those summaries), the evening chore nag, gated by
   `REMINDER_NAG_TIME` alone, the three menu messages — the morning menu (`MENU_TIME`), the evening check
   (`MENU_EVENING_TIME`) and the weekly dish suggestions
   (`DISH_SUGGEST_DOW`/`_TIME` **and** a configured model), see "The menu" —
-  and the weekly review of the school week (`SCHOOL_MOODLE_REVIEW_DOW`/`_TIME`
-  **and** a configured Moodle with a week anchor), see "School grades". They
+  the weekly review of the school week (`SCHOOL_MOODLE_REVIEW_DOW`/`_TIME`
+  **and** a configured Moodle with a week anchor) and the evening plan of the
+  next school day (`SCHOOL_MOODLE_TOMORROW_TIME` **and** the report portal as
+  well), see "School grades". They
   are split because HA can send the first and cannot send the others. It reads
   a calendar, so it knows nothing about what was closed. The menu messages have a plainer reason: their
   buttons are answered by the bot, not by HA. One shared flag would have left
@@ -1245,6 +1247,43 @@ the handlers feed.
   opens with a warning that the week may be missing grades. A course with no
   quizzes that week and no grades is left out. A week before the anchor (the
   summer before the year starts) gets no review at all.
+- **The next school day comes from the school's report portal**
+  (`internal/moodle/portal.go`, `schedule.go`, `tomorrow.go`). A pupil who
+  says everything is handed in has said nothing about what was learnt, so
+  `/tomorrow` — and, at `SCHOOL_MOODLE_TOMORROW_TIME`, the evening before a
+  school day — lists the next school day's subjects with each one's quarter
+  and week grade and the topics of that week's lessons, weakest subject
+  first: the low ones are what to ask him to explain. Moodle cannot give the
+  timetable: its «Урок N» pages are topics, not lessons (a subject taught once
+  a week has two), and there are no dates anywhere. The lessons that took
+  place are in the school's CRM, which a separate report portal shows inside
+  a Moodle page. That page (`SCHOOL_MOODLE_PORTAL_PAGE`, a secret like the
+  address) embeds the portal in an iframe whose address carries a token good
+  for minutes; the portal trades it for a session, and its reports are JSON
+  behind that session. So a read is a Moodle web login with the same
+  credentials (the login form's CSRF token, a cookie jar), the page, the
+  token exchange and the report — all per read, nothing kept. It is the
+  school's internal interface with no promise behind it, so a failure there
+  is an error reply ("could not read"), never an empty day.
+- **The timetable is last time's.** A weekday's lessons are the ones the same
+  weekday had the last time it had any, within four weeks: the timetable
+  repeats week to week, and going back past an empty one skips a holiday
+  week. Today is never the source, because a lesson reaches the portal two to
+  three hours after it ends and a half-recorded day would pass for a short
+  one. A holiday on the day itself is unknowable and is planned as an
+  ordinary day; the message says so. A CRM group («Алгебра 9-А») matches the
+  Moodle course whose name, without its class number, is the group's name
+  without its last word.
+- **Topics and grades are Moodle's, read live.** For each subject of the day:
+  the lesson pages in its section of the day's week, titles without their
+  «Урок N.», each once; and from the gradebook the category totals — the
+  current week's «Тиждень N» and the quarter it falls in. The API does not say
+  which quarter a week belongs to, but Moodle lists a quarter's category right
+  before its weeks, so it is the last «Чверть» before the week. Colours are
+  the school's levels, the same as `/grades`. A subject whose course cannot
+  be read says so in place of its topics; one Moodle has no course for keeps
+  its times. The evening clock fires every day and posts only when the next
+  school day is tomorrow, so there is nothing on a Friday or Saturday night.
 - **Off unless configured.** Without `SCHOOL_MOODLE_URL`, `_USERNAME` and
   `_PASSWORD` there is no service: no sync, no `/grades`, and the review's clock
   does not count towards `anyDigestEnabled`. The bot's config holds a concrete

@@ -52,7 +52,9 @@ lessons share the week's 12), the week's total, and what the week can still
 reach — with a warning when a low lesson leaves the week short of 7. `/grades` shows a table of every
 subject's average and grades, weakest first, and on Monday a review of the week
 just gone — a table of the same shape — says, per subject, how many of that
-week's quizzes are graded and what was graded, and forecasts the quarter: the
+week's quizzes are graded, what was graded and the week's total, which
+subjects earned praise and which need attention (with the week's topics to go
+over), and forecasts the quarter: the
 average so far, the most it can still reach, and what the weeks left need for
 the next level. `/review` sends that review on
 demand to the chat that asks. `/tomorrow` — and, the evening before a school

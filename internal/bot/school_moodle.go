@@ -6,6 +6,7 @@ import (
 	"html"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -470,7 +471,7 @@ func formatWeekReview(week moodle.Week, report moodle.WeekReport) string {
 
 	var shown []moodle.CourseProgress
 	for _, p := range report.Courses {
-		if p.Unavailable || p.QuizzesTotal > 0 || len(p.Grades) > 0 {
+		if p.Unavailable || p.QuizzesTotal > 0 || len(p.Grades) > 0 || p.WeekTotal != nil {
 			shown = append(shown, p)
 		}
 	}
@@ -480,12 +481,19 @@ func formatWeekReview(week moodle.Week, report moodle.WeekReport) string {
 		}
 		return sb.String()
 	}
-	sort.SliceStable(shown, func(i, j int) bool { return weaker(shown[i].Average, shown[j].Average) })
+	// Weakest week first; courses without a week total after, by average.
+	sort.SliceStable(shown, func(i, j int) bool {
+		a, b := shown[i], shown[j]
+		if a.WeekTotal == nil && b.WeekTotal == nil {
+			return weaker(a.Average, b.Average)
+		}
+		return weaker(a.WeekTotal, b.WeekTotal)
+	})
 
 	var noSection []string
 	unavailable := false
-	sb.WriteString(`<table striped compact><tr><th>Предмет</th><th align="center">Сер.</th>` +
-		`<th align="center">Тести</th><th>Оцінки тижня</th></tr>`)
+	fmt.Fprintf(&sb, `<table striped compact><tr><th>Предмет</th><th align="center">Тиж. %d</th>`+
+		`<th align="center">Тести</th><th>Оцінки тижня</th></tr>`, week.N)
 	for _, p := range shown {
 		quizzes := "—"
 		switch {
@@ -498,20 +506,25 @@ func formatWeekReview(week moodle.Week, report moodle.WeekReport) string {
 		case p.QuizzesTotal > 0:
 			quizzes = fmt.Sprintf("%d/%d", p.QuizzesGraded, p.QuizzesTotal)
 		}
-		avg := averageCell(p.Average, p.AverageText)
+		total := "—"
+		if p.WeekTotal != nil {
+			total = "<b>" + model.FormatGrade(*p.WeekTotal) + "</b>"
+		}
 		grades := make([]string, len(p.Grades))
 		for i, g := range p.Grades {
 			grades[i] = tableGrade(g)
 		}
 		fmt.Fprintf(&sb, `<tr><td>%s</td><td align="center">%s</td><td align="center">%s</td><td>%s</td></tr>`,
-			strings.TrimSpace(gradeLevel(p.Average)+" "+html.EscapeString(p.Name)), avg, quizzes, strings.Join(grades, " · "))
+			strings.TrimSpace(gradeLevel(p.WeekTotal)+" "+html.EscapeString(p.Name)), total, quizzes, strings.Join(grades, " · "))
 	}
 	sb.WriteString("</table>")
+	sb.WriteString(formatWeekVerdict(shown))
 
 	forecast, forecastNote := formatQuarterForecast(week.N, report.Courses)
 	sb.WriteString(forecast)
 
-	foot := []string{"Тести — скільки тестів тижня вже оцінено.", "Жирним — контрольні."}
+	foot := []string{fmt.Sprintf("Тиж. %d — підсумок тижня в Moodle.", week.N),
+		"Тести — скільки тестів тижня вже оцінено.", "Жирним — контрольні."}
 	if unavailable {
 		foot = append(foot, "«?» — Moodle не віддав прогрес.")
 	}
@@ -522,6 +535,47 @@ func formatWeekReview(week moodle.Week, report moodle.WeekReport) string {
 		foot = append(foot, forecastNote)
 	}
 	fmt.Fprintf(&sb, "<footer>%s</footer>", strings.Join(foot, " "))
+	return sb.String()
+}
+
+// formatWeekVerdict says what the week's table means for the family: the
+// subjects to praise (a week at «достатній» or above) and the ones to watch
+// (below «середній»), each of the latter with the week's topics to go over.
+// "" when the week has neither.
+func formatWeekVerdict(courses []moodle.CourseProgress) string {
+	var praise []string
+	var watch strings.Builder
+	for _, p := range courses {
+		if p.WeekTotal == nil {
+			continue
+		}
+		name := html.EscapeString(p.Name)
+		total := model.FormatGrade(*p.WeekTotal)
+		switch {
+		case *p.WeekTotal >= goodWeek:
+			praise = append(praise, name+" — "+total)
+		case *p.WeekTotal < lowAverage:
+			fmt.Fprintf(&watch, "<p>🔴 <b>%s</b> — %s.", name, total)
+			if len(p.Topics) > 0 {
+				topics := make([]string, len(p.Topics))
+				for i, t := range p.Topics {
+					topics[i] = html.EscapeString(t)
+				}
+				fmt.Fprintf(&watch, " Повторити: %s.", strings.Join(topics, "; "))
+			}
+			watch.WriteString("</p>")
+		}
+	}
+	var sb strings.Builder
+	if len(praise) > 0 {
+		// The table is weakest first; praise reads best from the top.
+		slices.Reverse(praise)
+		fmt.Fprintf(&sb, "<h4>👏 Можна похвалити</h4><p>%s</p>", strings.Join(praise, ", "))
+	}
+	if watch.Len() > 0 {
+		sb.WriteString("<h4>👀 Потрібна увага</h4>")
+		sb.WriteString(watch.String())
+	}
 	return sb.String()
 }
 

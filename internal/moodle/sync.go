@@ -430,6 +430,12 @@ type CourseProgress struct {
 	// gradebook; nil when the course has none or its gradebook could not be
 	// read — the forecast is then left out, the rest of the line stands.
 	Quarter *Quarter
+	// WeekTotal is Moodle's total of the week (the «Тиждень N» category);
+	// nil while it has none or the gradebook could not be read.
+	WeekTotal *float64
+	// Topics are the week's lesson pages, without their «Урок N.» numbers:
+	// what to go over when the week went badly.
+	Topics []string
 }
 
 // weekSection matches a section named after its school week ("Тиждень 12",
@@ -533,7 +539,8 @@ func (s *Service) WeekProgress(ctx context.Context, week Week) (WeekReport, erro
 	return report, nil
 }
 
-// courseQuarter fills the quarter week n is in from the course's gradebook.
+// courseQuarter fills the week's total and the quarter week n is in from the
+// course's gradebook.
 // A gradebook that cannot be read only costs the forecast, so it is logged
 // and left out.
 func (s *Service) courseQuarter(ctx context.Context, p *CourseProgress, userID int64, n int) {
@@ -545,6 +552,7 @@ func (s *Service) courseQuarter(ctx context.Context, p *CourseProgress, userID i
 	if q, ok := quarterOf(items, n); ok {
 		p.Quarter = &q
 	}
+	p.WeekTotal, _ = weekTotals(items, n)
 }
 
 // lastSync is the latest synced_at among the stored courses (every course of
@@ -598,6 +606,7 @@ func (s *Service) courseWeek(ctx context.Context, p *CourseProgress, n int, grad
 			continue
 		}
 		found = true
+		p.Topics = append(p.Topics, weekTopics([]Section{sec}, n)...)
 		for _, m := range sec.Modules {
 			if m.ModName != quizModule {
 				continue

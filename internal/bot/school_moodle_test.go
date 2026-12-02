@@ -254,16 +254,18 @@ func reviewWeek() moodle.Week {
 	return moodle.Week{N: 11, Start: start, End: start.AddDate(0, 0, 7)}
 }
 
-const reviewHead = `<table striped compact><tr><th>Предмет</th><th align="center">Сер.</th>` +
+const reviewHead = `<table striped compact><tr><th>Предмет</th><th align="center">Тиж. 11</th>` +
 	`<th align="center">Тести</th><th>Оцінки тижня</th></tr>`
 
 func TestFormatWeekReview(t *testing.T) {
 	text := formatWeekReview(reviewWeek(), report(
-		moodle.CourseProgress{Name: "Алгебра", Average: avgOf(5.5), AverageText: "5,5", QuizzesGraded: 1, QuizzesTotal: 3, Grades: []model.SchoolGrade{
-			{Name: "Оцінка вчителя 11", GradeRaw: 7.8, GradeText: "7,8"},
-			{Name: "Контрольна робота 2", GradeRaw: 10, GradeText: "10,0"},
-		}},
-		moodle.CourseProgress{Name: "Фізика", Average: avgOf(3.2), AverageText: "3,2", QuizzesGraded: 0, QuizzesTotal: 2},
+		moodle.CourseProgress{Name: "Алгебра", Average: avgOf(5.5), AverageText: "5,5", QuizzesGraded: 1, QuizzesTotal: 3,
+			WeekTotal: avgOf(7.8), Topics: []string{"Квадратні рівняння"}, Grades: []model.SchoolGrade{
+				{Name: "Оцінка вчителя 11", GradeRaw: 7.8, GradeText: "7,8"},
+				{Name: "Контрольна робота 2", GradeRaw: 10, GradeText: "10,0"},
+			}},
+		moodle.CourseProgress{Name: "Фізика", Average: avgOf(3.2), AverageText: "3,2", QuizzesGraded: 0, QuizzesTotal: 2,
+			WeekTotal: avgOf(2), Topics: []string{"Сила", "Тиск <і> опір"}},
 		// No quiz and no grade this week: left out.
 		moodle.CourseProgress{Name: "Фізкультура", Average: avgOf(9), AverageText: "9,0"},
 		// No section of its own, but graded this week: shown, named below.
@@ -284,13 +286,17 @@ func TestFormatWeekReview(t *testing.T) {
 		moodle.CourseProgress{Name: "Географія", Unavailable: true},
 	))
 	want := `<h3>📅 Тиждень 11 · 16.11–22.11</h3>` + reviewHead +
-		`<tr><td>🔴 Фізика</td><td align="center"><b>3,2</b></td><td align="center">0/2</td><td></td></tr>` +
-		`<tr><td>🟡 Алгебра</td><td align="center"><b>5,5</b></td><td align="center">1/3</td><td>7,8 · <b>10</b></td></tr>` +
-		`<tr><td>🟢 Біологія</td><td align="center"><b>8,4</b></td><td align="center">?</td><td>9</td></tr>` +
-		`<tr><td>Хімія</td><td align="center"></td><td align="center">—</td><td>6</td></tr>` +
-		`<tr><td>Історія</td><td align="center"></td><td align="center">—</td><td>8</td></tr>` +
-		`<tr><td>Географія</td><td align="center"></td><td align="center">?</td><td></td></tr>` +
-		`</table><footer>Тести — скільки тестів тижня вже оцінено. Жирним — контрольні. ` +
+		// Weakest week first; the ones without a week total after, by average.
+		`<tr><td>🔴 Фізика</td><td align="center"><b>2</b></td><td align="center">0/2</td><td></td></tr>` +
+		`<tr><td>🟢 Алгебра</td><td align="center"><b>7,8</b></td><td align="center">1/3</td><td>7,8 · <b>10</b></td></tr>` +
+		`<tr><td>Біологія</td><td align="center">—</td><td align="center">?</td><td>9</td></tr>` +
+		`<tr><td>Хімія</td><td align="center">—</td><td align="center">—</td><td>6</td></tr>` +
+		`<tr><td>Історія</td><td align="center">—</td><td align="center">—</td><td>8</td></tr>` +
+		`<tr><td>Географія</td><td align="center">—</td><td align="center">?</td><td></td></tr>` +
+		`</table>` +
+		`<h4>👏 Можна похвалити</h4><p>Алгебра — 7,8</p>` +
+		`<h4>👀 Потрібна увага</h4><p>🔴 <b>Фізика</b> — 2. Повторити: Сила; Тиск &lt;і&gt; опір.</p>` +
+		`<footer>Тиж. 11 — підсумок тижня в Moodle. Тести — скільки тестів тижня вже оцінено. Жирним — контрольні. ` +
 		`«?» — Moodle не віддав прогрес. Без секції «Тиждень 11»: Хімія.</footer>`
 	if text != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", text, want)
@@ -310,8 +316,8 @@ func TestFormatWeekReviewNoSectionAnywhere(t *testing.T) {
 	))
 	want := `<h3>📅 Тиждень 11 · 16.11–22.11</h3>` +
 		`<p><i>Секції «Тиждень 11» немає в жодному предметі.</i></p>` + reviewHead +
-		`<tr><td>🟡 Алгебра</td><td align="center"><b>5,5</b></td><td align="center">—</td><td>7</td></tr>` +
-		`</table><footer>Тести — скільки тестів тижня вже оцінено. Жирним — контрольні.</footer>`
+		`<tr><td>Алгебра</td><td align="center">—</td><td align="center">—</td><td>7</td></tr>` +
+		`</table><footer>Тиж. 11 — підсумок тижня в Moodle. Тести — скільки тестів тижня вже оцінено. Жирним — контрольні.</footer>`
 	if text != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", text, want)
 	}
@@ -637,7 +643,9 @@ func TestSchoolReviewPostsTheCurrentWeek(t *testing.T) {
 		t.Fatalf("sent %+v, want one rich message to the group", got)
 	}
 	assertContainsAll(t, got[0].Rich.HTML, "<h3>📅 Тиждень 12 · 23.11–29.11</h3>",
-		`<tr><td>🟡 Алгебра</td><td align="center"><b>5,5</b></td><td align="center">1/2</td><td>2,2</td></tr>`)
+		`<tr><td>🔴 Алгебра</td><td align="center"><b>2,2</b></td><td align="center">1/2</td><td>2,2</td></tr>`,
+		// The week was weak: its topics to go over.
+		`<h4>👀 Потрібна увага</h4><p>🔴 <b>Алгебра</b> — 2,2. Повторити: Урок 1.</p>`)
 }
 
 // /review answers in the chat that asked, not the group, with the same review.

@@ -94,7 +94,10 @@ just deploy-hetzner-tag family-hub
   path of the Moodle page that embeds the portal — it names the school too),
   defaulted to empty, which leaves `/tomorrow` off; with it,
   `family_hub_school_moodle_tomorrow_time` (`SCHOOL_MOODLE_TOMORROW_TIME`,
-  `19:00`) posts the next school day's plan on the evenings before one.
+  `19:00`) posts the next school day's plan on the evenings before one, and
+  `family_hub_school_moodle_attendance_time` (`SCHOOL_MOODLE_ATTENDANCE_TIME`,
+  `18:00`) sums up the day's lessons — late, left early, missed; the first
+  such lesson of a day is posted as soon as it shows up, with no setting.
   `SCHOOL_MOODLE_SYNC_INTERVAL` is left at its `20m` default. Without the week
   anchor, or with a malformed one, the weekly review is off while the sync and
   `/grades` keep working. The first sync after a deploy that turns this on
@@ -136,7 +139,8 @@ boot line reports each: `bot: digests started appointment_digests=false
 menu_time=07:00 menu_evening=true menu_evening_time=20:00 dish_suggest=true
 dish_suggest_dow=6 dish_suggest_time=10:00 school_review=true
 school_review_dow=1 school_review_time=12:00 school_tomorrow=true
-school_tomorrow_time=19:00` is the expected prod shape — the
+school_tomorrow_time=19:00 school_attendance=true
+school_attendance_time=18:00` is the expected prod shape — the
 appointment summaries stay off because Home Assistant sends those, while the
 chore nag, the menu and the school review run from here. `dish_suggest=false`
 with a day and time set means `AI_API_KEY` is missing, which the boot log also

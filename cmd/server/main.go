@@ -171,9 +171,10 @@ func main() {
 			// Not behind NOTIFICATIONS_ENABLED either: HA knows nothing of
 			// the school's site. Without Moodle (nil moodleSvc) the review
 			// stays off whatever these say.
-			SchoolReviewDOW:    parseDOW(os.Getenv("SCHOOL_MOODLE_REVIEW_DOW")),
-			SchoolReviewTime:   strings.TrimSpace(os.Getenv("SCHOOL_MOODLE_REVIEW_TIME")),
-			SchoolTomorrowTime: strings.TrimSpace(os.Getenv("SCHOOL_MOODLE_TOMORROW_TIME")),
+			SchoolReviewDOW:      parseDOW(os.Getenv("SCHOOL_MOODLE_REVIEW_DOW")),
+			SchoolReviewTime:     strings.TrimSpace(os.Getenv("SCHOOL_MOODLE_REVIEW_TIME")),
+			SchoolTomorrowTime:   strings.TrimSpace(os.Getenv("SCHOOL_MOODLE_TOMORROW_TIME")),
+			SchoolAttendanceTime: strings.TrimSpace(os.Getenv("SCHOOL_MOODLE_ATTENDANCE_TIME")),
 		}
 		cfg = withMenuEnv(cfg, os.Getenv)
 		// No deferred Stop(): telebot's Stop() handshakes with the Start()
@@ -187,6 +188,7 @@ func main() {
 		}
 		if moodleSvc != nil {
 			moodleSvc.SetNotify(lessonsBot.NotifyNewGrades)
+			moodleSvc.SetAttendanceNotify(lessonsBot.NotifyAttendance)
 		}
 
 		if lessonsBot.WebhookMode() {

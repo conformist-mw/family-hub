@@ -105,6 +105,10 @@ type Config struct {
 	// on evenings before one; "" disables it. Like /tomorrow it needs the
 	// report portal for the timetable and the week anchor for the topics.
 	SchoolTomorrowTime string
+
+	// SchoolAttendanceTime is when the bot sums up the day's lessons from the
+	// school's CRM; "" disables it. It needs the report portal.
+	SchoolAttendanceTime string
 }
 
 // menuEnabled and menuEveningEnabled gate on a configured time alone: the
@@ -146,6 +150,12 @@ func (c Config) tomorrowCommandEnabled() bool {
 	return c.Moodle != nil && c.Moodle.HasWeekAnchor() && c.Moodle.HasPortal()
 }
 
+// schoolAttendanceEnabled: the summary reads the portal; the week anchor is
+// not needed.
+func (c Config) schoolAttendanceEnabled() bool {
+	return c.SchoolAttendanceTime != "" && c.Moodle != nil && c.Moodle.HasPortal()
+}
+
 // schoolTomorrowEnabled adds the evening clock to what /tomorrow needs.
 func (c Config) schoolTomorrowEnabled() bool {
 	return c.SchoolTomorrowTime != "" && c.tomorrowCommandEnabled()
@@ -179,8 +189,10 @@ type Bot struct {
 	// from Moodle and first waits out any sync in progress.
 	schoolReviewRunning atomic.Bool
 
-	// schoolTomorrowRunning guards the evening plan the same way.
+	// schoolTomorrowRunning guards the evening plan the same way, and
+	// attendanceRunning the attendance summary.
 	schoolTomorrowRunning atomic.Bool
+	attendanceRunning     atomic.Bool
 
 	// paidTaps holds the warnings whose "оплатив" button has been taken, so a
 	// double tap records one payment, not two. In memory only: the tap edits

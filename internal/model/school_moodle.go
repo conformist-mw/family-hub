@@ -119,3 +119,23 @@ func FormatGrade(v float64) string {
 	s = strings.TrimSuffix(s, ".0")
 	return strings.Replace(s, ".", ",", 1)
 }
+
+// SchoolLesson is one lesson as the school's CRM recorded it: when it
+// started (a LocalDatetime), the class group, and the pupil's attendance.
+type SchoolLesson struct {
+	StartsAt string
+	Group    string
+	Visited  bool
+	OnTime   bool
+	ToEnd    bool
+	Minutes  float64
+}
+
+// Missed reports a lesson the pupil was not at; Late and LeftEarly the two
+// ways one he was at can go wrong.
+func (l SchoolLesson) Missed() bool    { return !l.Visited }
+func (l SchoolLesson) Late() bool      { return l.Visited && !l.OnTime }
+func (l SchoolLesson) LeftEarly() bool { return l.Visited && !l.ToEnd }
+
+// Amiss reports a lesson that went wrong in any of those ways.
+func (l SchoolLesson) Amiss() bool { return l.Missed() || l.Late() || l.LeftEarly() }

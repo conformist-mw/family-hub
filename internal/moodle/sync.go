@@ -71,6 +71,12 @@ type Service struct {
 	site sync.Mutex
 
 	notify func([]model.SchoolGrade)
+
+	// attendance serialises the attendance checks of the sync loop and the
+	// evening summary; attendanceNotify receives the day's first lesson that
+	// went wrong.
+	attendance       sync.Mutex
+	attendanceNotify func(model.SchoolLesson)
 }
 
 // NewService builds the sync service. A nil loc means time.Local, a nil now
@@ -144,6 +150,11 @@ func (s *Service) syncUnlessQuiet(ctx context.Context) {
 		s.log.Warn("moodle: sync skipped", "err", err)
 	case err != nil:
 		s.log.Error("moodle: sync", "err", err)
+	}
+	if s.portal != nil {
+		if err := s.CheckAttendance(ctx); err != nil {
+			s.log.Warn("moodle: attendance", "err", err)
+		}
 	}
 }
 

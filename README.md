@@ -62,7 +62,9 @@ day, the bot on its own — lists the next school day's subjects with their
 quarter and week grades and the topics of the week's lessons, weakest first:
 "everything is handed in" says nothing about what was learnt, and a low
 subject with its topic beside it says what to ask about. The timetable comes
-from the school's report portal, since Moodle has none.
+from the school's report portal, since Moodle has none. The same portal says
+which lessons he was late to, left early or missed: the first of a day is
+posted as soon as the school records it, and the evening sums the day up.
 
 ## Why
 

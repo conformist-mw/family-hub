@@ -52,6 +52,29 @@ func nextSchoolDay(lessons []PortalLesson, now time.Time) (day time.Time, sched 
 	return time.Time{}, nil, false
 }
 
+// timetableOf is day's timetable read off the lessons before it: what the
+// same weekday held the last time it held anything, within the lookback.
+func timetableOf(lessons []PortalLesson, day time.Time) []ScheduledLesson {
+	loc := day.Location()
+	day = time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, loc)
+	var latest time.Time
+	var held []PortalLesson
+	for _, l := range lessons {
+		s := l.Start.In(loc)
+		d := time.Date(s.Year(), s.Month(), s.Day(), 0, 0, 0, 0, loc)
+		if d.Weekday() != day.Weekday() || !d.Before(day) || d.Before(day.AddDate(0, 0, -scheduleLookback)) {
+			continue
+		}
+		switch {
+		case d.After(latest):
+			latest, held = d, []PortalLesson{l}
+		case d.Equal(latest):
+			held = append(held, l)
+		}
+	}
+	return onDay(held, day)
+}
+
 // onDay moves a past day's lessons to day, keeping their clock times, in
 // order of time.
 func onDay(past []PortalLesson, day time.Time) []ScheduledLesson {
@@ -60,18 +83,18 @@ func onDay(past []PortalLesson, day time.Time) []ScheduledLesson {
 		s := l.Start.In(day.Location())
 		out = append(out, ScheduledLesson{
 			Start:   time.Date(day.Year(), day.Month(), day.Day(), s.Hour(), s.Minute(), 0, 0, day.Location()),
-			Subject: subjectOf(l.Group),
+			Subject: SubjectOf(l.Group),
 		})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Start.Before(out[j].Start) })
 	return out
 }
 
-// subjectOf drops the class group from a CRM group name ("Алгебра 9-А" →
+// SubjectOf drops the class group from a CRM group name ("Алгебра 9-А" →
 // "Алгебра"), which leaves the name Moodle's course has once
 // model.CourseName drops its class number. Only a last word with a digit in it
 // is a group; a name without one is kept whole.
-func subjectOf(group string) string {
+func SubjectOf(group string) string {
 	group = strings.TrimSpace(group)
 	i := strings.LastIndexFunc(group, unicode.IsSpace)
 	if i < 0 || !strings.ContainsFunc(group[i:], unicode.IsDigit) {
@@ -93,7 +116,7 @@ func lessonsPerWeek(lessons []PortalLesson, subject string, now time.Time) int {
 	for _, l := range lessons {
 		s := l.Start.In(loc)
 		day := time.Date(s.Year(), s.Month(), s.Day(), 0, 0, 0, 0, loc)
-		if day.Before(from) || !day.Before(thisWeek) || subjectOf(l.Group) != subject {
+		if day.Before(from) || !day.Before(thisWeek) || SubjectOf(l.Group) != subject {
 			continue
 		}
 		perWeek[mondayOf(day)]++

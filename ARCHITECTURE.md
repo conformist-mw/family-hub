@@ -577,14 +577,15 @@ for exactly that reason.
   lesson reminders (below), `RunDigests` (`internal/bot/digests.go`),
   `RunCostPrompts` for the above, and `RunBillingReminders` (below). All four
   need a configured notify chat.
-- `RunDigests` hosts eight wall-clock messages with **separate** gates: the
+- `RunDigests` hosts nine wall-clock messages with **separate** gates: the
   appointment daily/weekly digests, gated by `NOTIFICATIONS_ENABLED` (off in
   prod — HA owns those summaries), the evening chore nag, gated by
   `REMINDER_NAG_TIME` alone, the three menu messages — the morning menu (`MENU_TIME`), the evening check
   (`MENU_EVENING_TIME`) and the weekly dish suggestions
   (`DISH_SUGGEST_DOW`/`_TIME` **and** a configured model), see "The menu" —
   the weekly review of the school week (`SCHOOL_MOODLE_REVIEW_DOW`/`_TIME`
-  **and** a configured Moodle with a week anchor) and the evening plan of the
+  **and** a configured Moodle with a week anchor), the day's attendance
+  (`SCHOOL_MOODLE_ATTENDANCE_TIME` **and** the report portal) and the evening plan of the
   next school day (`SCHOOL_MOODLE_TOMORROW_TIME` **and** the report portal as
   well), see "School grades". They
   are split because HA can send the first and cannot send the others. It reads
@@ -1311,6 +1312,24 @@ the handlers feed.
   be read says so in place of its topics; one Moodle has no course for keeps
   its times. The evening clock fires every day and posts only when the next
   school day is tomorrow, so there is nothing on a Friday or Saturday night.
+- **Attendance comes from the same portal** (`internal/moodle/attendance.go`,
+  `internal/bot/school_attendance.go`). The CRM records for every lesson
+  whether he came, came on time and stayed to the end, with the minutes he
+  was there. After each sync the service reads the lessons report and stores
+  the lessons it has not seen (`school_attendance`, migration 0018, keyed by
+  start and group; an empty table is seeded silently, like the grades). The
+  first of today's new lessons that went wrong — missed, late or left early —
+  is posted at once, unless an earlier lesson of today already went wrong:
+  one message a day, so it is talked about while fresh, and the flags are
+  strict enough (two minutes short is «не до кінця») that one per lesson
+  would be noise. A lesson of an earlier day arriving late is stored, not
+  announced. At `SCHOOL_MOODLE_ATTENDANCE_TIME` the day's lessons are summed
+  up — each with how it went, the count of what went wrong, or praise for a
+  day without — and a day with no lesson recorded gets nothing. A lesson
+  reaches the portal about two hours after it ends, so the summary is set
+  well after the last one, and says when the timetable holds more lessons
+  than are recorded. A lesson is stored once: a later correction in the CRM
+  is not news.
 - **Off unless configured.** Without `SCHOOL_MOODLE_URL`, `_USERNAME` and
   `_PASSWORD` there is no service: no sync, no `/grades`, and the review's clock
   does not count towards `anyDigestEnabled`. The bot's config holds a concrete

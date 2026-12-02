@@ -143,8 +143,8 @@ func TestSubjectOf(t *testing.T) {
 		"Фізика":                "Фізика",
 		"  Хімія 9  ":           "Хімія",
 	} {
-		if got := subjectOf(in); got != want {
-			t.Errorf("subjectOf(%q) = %q, want %q", in, got, want)
+		if got := SubjectOf(in); got != want {
+			t.Errorf("SubjectOf(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

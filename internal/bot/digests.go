@@ -13,7 +13,8 @@ import (
 // cfg.Loc): the daily and weekly appointment digests, the evening list of
 // recurring chores nobody closed, the morning menu, the evening check of
 // what was actually eaten, the weekly suggestion of new dishes, the review of
-// the school week and the evening plan of the next school day. It blocks
+// the school week, the day's attendance and the evening plan of the next
+// school day. It blocks
 // until ctx is done; meant to run in its own goroutine alongside
 // polling/webhook.
 //
@@ -52,7 +53,9 @@ func (b *Bot) RunDigests(ctx context.Context) {
 		"school_review_dow", b.cfg.SchoolReviewDOW,
 		"school_review_time", b.cfg.SchoolReviewTime,
 		"school_tomorrow", b.cfg.schoolTomorrowEnabled(),
-		"school_tomorrow_time", b.cfg.SchoolTomorrowTime)
+		"school_tomorrow_time", b.cfg.SchoolTomorrowTime,
+		"school_attendance", b.cfg.schoolAttendanceEnabled(),
+		"school_attendance_time", b.cfg.SchoolAttendanceTime)
 
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
@@ -107,6 +110,10 @@ func (b *Bot) RunDigests(ctx context.Context) {
 				b.sendSchoolTomorrow(ctx, now)
 				last.schoolTomorrow = today
 			}
+			if d.schoolAttendance {
+				b.sendAttendanceSummary(ctx)
+				last.schoolAttendance = today
+			}
 			if pushOn {
 				lastPush = b.sendDueChores(now, lastPush)
 			}
@@ -122,7 +129,7 @@ func (c Config) anyDigestEnabled() bool {
 	return c.appointmentDigestsEnabled() || c.reminderNagEnabled() ||
 		c.reminderPushEnabled() || c.menuEnabled() ||
 		c.menuEveningEnabled() || c.dishSuggestEnabled() ||
-		c.schoolReviewEnabled() || c.schoolTomorrowEnabled()
+		c.schoolReviewEnabled() || c.schoolTomorrowEnabled() || c.schoolAttendanceEnabled()
 }
 
 // appointmentDigestsEnabled and reminderNagEnabled are separate because the
@@ -153,11 +160,11 @@ func (c Config) reminderPushEnabled() bool {
 // clocks, a positional signature meant every new one touched every call in the
 // tests, and two adjacent strings swapped by mistake still compiled.
 type due struct {
-	daily, weekly, nag, menu, evening, suggest, schoolReview, schoolTomorrow bool
+	daily, weekly, nag, menu, evening, suggest, schoolReview, schoolTomorrow, schoolAttendance bool
 }
 
 type lastFired struct {
-	daily, weekly, nag, menu, evening, suggest, schoolReview, schoolTomorrow string
+	daily, weekly, nag, menu, evening, suggest, schoolReview, schoolTomorrow, schoolAttendance string
 }
 
 // dueThisMinute decides which of the wall-clock messages fire on this tick,
@@ -190,6 +197,8 @@ func (c Config) dueThisMinute(now time.Time, last lastFired) due {
 			hm == c.SchoolReviewTime && last.schoolReview != today,
 		schoolTomorrow: c.schoolTomorrowEnabled() &&
 			hm == c.SchoolTomorrowTime && last.schoolTomorrow != today,
+		schoolAttendance: c.schoolAttendanceEnabled() &&
+			hm == c.SchoolAttendanceTime && last.schoolAttendance != today,
 	}
 }
 

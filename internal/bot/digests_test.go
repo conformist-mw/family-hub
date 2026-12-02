@@ -70,7 +70,7 @@ func TestTheMenuClocksFireOncePerDayAtTheirMinute(t *testing.T) {
 
 func countDue(d due) int {
 	n := 0
-	for _, on := range []bool{d.daily, d.weekly, d.nag, d.menu, d.evening, d.suggest, d.schoolReview, d.schoolTomorrow} {
+	for _, on := range []bool{d.daily, d.weekly, d.nag, d.menu, d.evening, d.suggest, d.schoolReview, d.schoolTomorrow, d.schoolAttendance} {
 		if on {
 			n++
 		}

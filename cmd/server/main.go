@@ -171,8 +171,9 @@ func main() {
 			// Not behind NOTIFICATIONS_ENABLED either: HA knows nothing of
 			// the school's site. Without Moodle (nil moodleSvc) the review
 			// stays off whatever these say.
-			SchoolReviewDOW:  parseDOW(os.Getenv("SCHOOL_MOODLE_REVIEW_DOW")),
-			SchoolReviewTime: strings.TrimSpace(os.Getenv("SCHOOL_MOODLE_REVIEW_TIME")),
+			SchoolReviewDOW:    parseDOW(os.Getenv("SCHOOL_MOODLE_REVIEW_DOW")),
+			SchoolReviewTime:   strings.TrimSpace(os.Getenv("SCHOOL_MOODLE_REVIEW_TIME")),
+			SchoolTomorrowTime: strings.TrimSpace(os.Getenv("SCHOOL_MOODLE_TOMORROW_TIME")),
 		}
 		cfg = withMenuEnv(cfg, os.Getenv)
 		// No deferred Stop(): telebot's Stop() handshakes with the Start()
@@ -317,7 +318,9 @@ type schoolMoodleEnv struct {
 // non-positive SCHOOL_MOODLE_SYNC_INTERVAL leaves Interval zero, which the
 // service reads as its default. An unparseable SCHOOL_MOODLE_WEEK0 leaves the
 // sync on and only the weekly review off (no anchor, no week number); the
-// error says why.
+// error says why. SCHOOL_MOODLE_PORTAL_PAGE, the Moodle page that embeds the
+// school's report portal, is optional: without it there is no timetable and
+// no /tomorrow.
 func schoolMoodleFromEnv(getenv func(string) string) (*schoolMoodleEnv, error) {
 	url := strings.TrimSpace(getenv("SCHOOL_MOODLE_URL"))
 	username := strings.TrimSpace(getenv("SCHOOL_MOODLE_USERNAME"))
@@ -328,8 +331,9 @@ func schoolMoodleFromEnv(getenv func(string) string) (*schoolMoodleEnv, error) {
 	env := &schoolMoodleEnv{
 		URL: url,
 		Service: moodle.Config{
-			Username: username,
-			Password: password,
+			Username:   username,
+			Password:   password,
+			PortalPage: strings.TrimSpace(getenv("SCHOOL_MOODLE_PORTAL_PAGE")),
 		},
 	}
 	if d, err := time.ParseDuration(strings.TrimSpace(getenv("SCHOOL_MOODLE_SYNC_INTERVAL"))); err == nil && d > 0 {

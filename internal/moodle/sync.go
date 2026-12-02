@@ -39,6 +39,10 @@ type Config struct {
 	// from the Monday of that week. Zero means there is no anchor and weeks
 	// cannot be numbered.
 	Week0 time.Time
+	// PortalPage is the Moodle path (with its query) of the page that embeds
+	// the school's report portal, where the timetable comes from. Empty means
+	// no portal, and nothing that needs the timetable.
+	PortalPage string
 }
 
 func (c Config) interval() time.Duration {
@@ -54,6 +58,7 @@ func (c Config) interval() time.Duration {
 type Service struct {
 	store  *store.Store
 	client *Client
+	portal *Portal // nil without Config.PortalPage
 	cfg    Config
 	loc    *time.Location
 	log    *slog.Logger
@@ -80,9 +85,17 @@ func NewService(st *store.Store, client *Client, cfg Config, loc *time.Location,
 	if logger == nil {
 		logger = slog.Default()
 	}
+	var portal *Portal
+	if page := strings.TrimSpace(cfg.PortalPage); page != "" && client != nil {
+		if !strings.HasPrefix(page, "/") {
+			page = "/" + page
+		}
+		portal = newPortal(client.baseURL, page)
+	}
 	return &Service{
 		store:  st,
 		client: client,
+		portal: portal,
 		cfg:    cfg,
 		loc:    loc,
 		log:    logger,

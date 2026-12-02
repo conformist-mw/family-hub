@@ -88,7 +88,13 @@ just deploy-hetzner-tag family-hub
   moved every September, and after any holiday the school does not number) and
   `family_hub_school_moodle_review_dow` / `_review_time`
   (`SCHOOL_MOODLE_REVIEW_DOW` / `_TIME`, `1` and `12:00` — Monday, once the
-  week's last lesson points are in).
+  week's last lesson points are in). The timetable for `/tomorrow` comes from
+  the school's report portal: a fourth secret,
+  `family_hub_school_moodle_portal_page` (`SCHOOL_MOODLE_PORTAL_PAGE`, the
+  path of the Moodle page that embeds the portal — it names the school too),
+  defaulted to empty, which leaves `/tomorrow` off; with it,
+  `family_hub_school_moodle_tomorrow_time` (`SCHOOL_MOODLE_TOMORROW_TIME`,
+  `19:00`) posts the next school day's plan on the evenings before one.
   `SCHOOL_MOODLE_SYNC_INTERVAL` is left at its `20m` default. Without the week
   anchor, or with a malformed one, the weekly review is off while the sync and
   `/grades` keep working. The first sync after a deploy that turns this on
@@ -129,14 +135,16 @@ boot line reports each: `bot: digests started appointment_digests=false
 … reminder_nag=20:00 reminder_push=true menu=true
 menu_time=07:00 menu_evening=true menu_evening_time=20:00 dish_suggest=true
 dish_suggest_dow=6 dish_suggest_time=10:00 school_review=true
-school_review_dow=1 school_review_time=12:00` is the expected prod shape — the
+school_review_dow=1 school_review_time=12:00 school_tomorrow=true
+school_tomorrow_time=19:00` is the expected prod shape — the
 appointment summaries stay off because Home Assistant sends those, while the
 chore nag, the menu and the school review run from here. `dish_suggest=false`
 with a day and time set means `AI_API_KEY` is missing, which the boot log also
 says as `bot: cooking log disabled (AI_API_KEY not set)`. It only falls back to
-`bot: digests disabled (NOTIFICATIONS_ENABLED not set, no reminder, menu or school review clocks)` when none
+`bot: digests disabled (NOTIFICATIONS_ENABLED not set, no reminder, menu or school clocks)` when none
 is configured. `school_review=false` with a day and time set means Moodle is
-not configured or `SCHOOL_MOODLE_WEEK0` is missing; a malformed anchor is
+not configured or `SCHOOL_MOODLE_WEEK0` is missing; `school_tomorrow=false`
+with a time set means the same or no `SCHOOL_MOODLE_PORTAL_PAGE`; a malformed anchor is
 logged at boot as `moodle: weekly review disabled`. The cost-prompt ticker should log
 `bot: cost prompts started cost_prompt_delay_min=60`, and the billing reminder
 `bot: billing reminders started`. Neither that one nor the pre-lesson warning
@@ -152,7 +160,7 @@ tick, with no watermark to reset by hand. A gap longer than the window leaves
 those occurrences unrecorded for good — 30 days is far past any outage worth
 tolerating silently, but it is a real limit, not a rounding error.
 
-The Moodle sync logs `moodle: syncer started interval=2h0m0s` and, unless the
+The Moodle sync logs `moodle: syncer started interval=20m0s` and, unless the
 container started in the 22:00–07:00 quiet hours, `moodle: synced courses=…
 grades=… new=0` within a minute — `new=0` is right on the first sync, which
 seeds silently. `moodle: disabled (SCHOOL_MOODLE_URL, _USERNAME or _PASSWORD

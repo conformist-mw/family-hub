@@ -52,7 +52,12 @@ a low lesson leaves the week short of 7. `/grades` shows a table of every
 subject's average and grades, weakest first, and on Monday a review of the week
 just gone — a table of the same shape — says, per subject, how many of that
 week's quizzes are graded and what was graded. `/review` sends that review on
-demand to the chat that asks.
+demand to the chat that asks. `/tomorrow` — and, the evening before a school
+day, the bot on its own — lists the next school day's subjects with their
+quarter and week grades and the topics of the week's lessons, weakest first:
+"everything is handed in" says nothing about what was learnt, and a low
+subject with its topic beside it says what to ask about. The timetable comes
+from the school's report portal, since Moodle has none.
 
 ## Why
 
@@ -70,7 +75,7 @@ The original spreadsheet had a few sharp edges this app removes:
 | | Where | What it is for |
 | --- | --- | --- |
 | Web UI | behind oauth2-proxy | the whole data model: courses, payments, journal, reconciliation, recurring chores and what actually got done |
-| Telegram bot | the family group | marking attendance, capturing a visit from free text, balance and spending, lesson reminders, a chore when it comes due, the evening list of chores nobody closed, the morning menu and evening meal check, weekly dish suggestions, `/menu` for the day ahead, the cooking log from a photo or `/cooked`, and school grades — new ones as they land, `/grades`, the weekly review |
+| Telegram bot | the family group | marking attendance, capturing a visit from free text, balance and spending, lesson reminders, a chore when it comes due, the evening list of chores nobody closed, the morning menu and evening meal check, weekly dish suggestions, `/menu` for the day ahead, the cooking log from a photo or `/cooked`, and school grades — new ones as they land, `/grades`, the weekly review, `/tomorrow` |
 | Mini App | `/mini`, inside Telegram | what is going on today, the week's visits, the weekly lesson schedule, recording a payment, reconciling a course, managing recurring chores and reviewing how they are going |
 
 The Mini App authenticates the person who opened it — an HMAC over Telegram's
@@ -141,7 +146,8 @@ only — copy `.env.example` to `.env` and fill in what you need. Without
 `AI_API_KEY` the cooking log, the evening check's «Інше» and the weekly dish
 suggestions are off; the morning menu and the rest of the evening check still
 work. Without `SCHOOL_MOODLE_URL` and its login there is no grades sync, no
-`/grades` and no weekly review.
+`/grades` and no weekly review; without `SCHOOL_MOODLE_PORTAL_PAGE` there is no
+`/tomorrow`.
 
 To open the Mini App in a normal browser, set `MINI_DEV_USER` to a Telegram
 user id that is also in `TELEGRAM_MINI_USERS`. It skips signature verification

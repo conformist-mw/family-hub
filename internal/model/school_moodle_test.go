@@ -61,3 +61,16 @@ func TestFormatGrade(t *testing.T) {
 		}
 	}
 }
+
+func TestTeacherGradeWeek(t *testing.T) {
+	for name, want := range map[string]int{"Оцінка вчителя 13": 13, " Оцінка вчителя 0 ": 0} {
+		if n, ok := TeacherGradeWeek(name); !ok || n != want {
+			t.Errorf("TeacherGradeWeek(%q) = %d, %v; want %d", name, n, ok, want)
+		}
+	}
+	for _, name := range []string{"Контрольна робота 13", "Оцінка вчителя", "Оцінка вчителя 1 (усно)", "Оцінка репетитора 3"} {
+		if _, ok := TeacherGradeWeek(name); ok {
+			t.Errorf("TeacherGradeWeek(%q) took it for a weekly grade", name)
+		}
+	}
+}

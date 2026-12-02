@@ -16,13 +16,14 @@ import (
 )
 
 // defaultInterval is how often the grades are re-read when Config.Interval is
-// left at zero. Teachers grade in batches over the day; two hours keeps a new
-// grade fresh news without hammering the school's site.
-const defaultInterval = 2 * time.Hour
+// left at zero. A teacher adds each lesson's points to the week's grade, and a
+// low one is worth knowing before the next lesson, so the gradebook is read
+// every twenty minutes: some twenty requests, nothing to a Moodle site.
+const defaultInterval = 20 * time.Minute
 
 // Quiet hours, in the service's location: no sync between quietFrom and
-// quietUntil. Nobody grades at night, and a notification at 23:00 about a
-// grade from the afternoon is noise rather than news.
+// quietUntil. Teachers do grade at night, but a message at one in the morning
+// helps nobody: what they wrote is announced by the first sync at seven.
 const (
 	quietFrom  = 22
 	quietUntil = 7
@@ -233,7 +234,54 @@ func (s *Service) sync(ctx context.Context) ([]model.SchoolGrade, error) {
 		return nil, err
 	}
 	s.log.Info("moodle: synced", "courses", len(courses), "grades", len(grades), "new", len(fresh))
+	s.countWeekLessons(ctx, fresh)
 	return fresh, nil
+}
+
+// lessonModule is the module name of a lesson in course contents: one per
+// lesson the timetable holds that week, which is what a teacher's weekly grade
+// is shared out over.
+const lessonModule = "lesson"
+
+// countWeekLessons fills WeekLessons on the new teacher's grades: the lesson
+// modules in that week's section of the course. It reads the contents of each
+// course concerned once. A course that cannot be read is logged and left at 0:
+// the grade is still announced, only without what the week can still reach.
+func (s *Service) countWeekLessons(ctx context.Context, fresh []model.SchoolGrade) {
+	sections := map[int64][]Section{}
+	for i := range fresh {
+		g := &fresh[i]
+		week, ok := model.TeacherGradeWeek(g.Name)
+		if !ok {
+			continue
+		}
+		secs, read := sections[g.CourseID]
+		if !read {
+			var err error
+			secs, err = s.client.Contents(ctx, g.CourseID)
+			if err != nil {
+				s.log.Warn("moodle: week lessons", "course", g.CourseID, "err", err)
+			}
+			sections[g.CourseID] = secs
+		}
+		g.WeekLessons = weekLessons(secs, week)
+	}
+}
+
+// weekLessons counts the lesson modules in the sections of week n.
+func weekLessons(sections []Section, n int) int {
+	count := 0
+	for _, sec := range sections {
+		if num, ok := sectionWeek(sec.Name); !ok || num != n {
+			continue
+		}
+		for _, m := range sec.Modules {
+			if m.ModName == lessonModule {
+				count++
+			}
+		}
+	}
+	return count
 }
 
 func toCourse(c Course, position int, avg CourseAverage) model.SchoolCourse {
@@ -486,11 +534,12 @@ func (s *Service) lastSync(courses []model.SchoolCourse) time.Time {
 }
 
 // staleAfter is how old the last sync may be before the review warns about
-// it: two missed intervals, plus the night's quiet hours, which can sit
-// between a review and the last sync before them.
+// it: two missed intervals but no less than three hours, so an hour of the
+// school's site being down is not worth a warning, plus the night's quiet
+// hours, which can sit between a review and the last sync before them.
 func (s *Service) staleAfter() time.Duration {
 	night := time.Duration(24-quietFrom+quietUntil) * time.Hour
-	return 2*s.cfg.interval() + night
+	return max(2*s.cfg.interval(), 3*time.Hour) + night
 }
 
 // gradedQuizzes is the set of quiz instances among a course's stored grades.

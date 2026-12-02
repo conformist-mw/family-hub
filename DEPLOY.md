@@ -87,9 +87,10 @@ just deploy-hetzner-tag family-hub
   the Monday the school calls «Тиждень 0», e.g. `2026-08-31`; it has to be
   moved every September, and after any holiday the school does not number) and
   `family_hub_school_moodle_review_dow` / `_review_time`
-  (`SCHOOL_MOODLE_REVIEW_DOW` / `_TIME`, `5` and `19:45` — Friday evening).
-  `SCHOOL_MOODLE_SYNC_INTERVAL` is left at its `2h` default. Without the week
-  anchor, or with a malformed one, the Friday review is off while the sync and
+  (`SCHOOL_MOODLE_REVIEW_DOW` / `_TIME`, `1` and `12:00` — Monday, once the
+  week's last lesson points are in).
+  `SCHOOL_MOODLE_SYNC_INTERVAL` is left at its `20m` default. Without the week
+  anchor, or with a malformed one, the weekly review is off while the sync and
   `/grades` keep working. The first sync after a deploy that turns this on
   announces nothing — every course is seeded silently — and from then on each
   sync that finds new grades posts one message in the group listing them. After a holiday, if the review says
@@ -128,7 +129,7 @@ boot line reports each: `bot: digests started appointment_digests=false
 … reminder_nag=20:00 reminder_push=true menu=true
 menu_time=07:00 menu_evening=true menu_evening_time=20:00 dish_suggest=true
 dish_suggest_dow=6 dish_suggest_time=10:00 school_review=true
-school_review_dow=5 school_review_time=19:45` is the expected prod shape — the
+school_review_dow=1 school_review_time=12:00` is the expected prod shape — the
 appointment summaries stay off because Home Assistant sends those, while the
 chore nag, the menu and the school review run from here. `dish_suggest=false`
 with a day and time set means `AI_API_KEY` is missing, which the boot log also

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"html"
+	"math"
 	"regexp"
 	"sort"
 	"strings"
@@ -26,7 +27,11 @@ import (
 // return an error to: a failed send is logged, and those grades stay visible
 // in /grades.
 func (b *Bot) NotifyNewGrades(grades []model.SchoolGrade) {
-	text := formatNewGrades(grades)
+	week := -1
+	if svc := b.cfg.Moodle; svc != nil && svc.HasWeekAnchor() {
+		week = svc.Week(b.now()).N
+	}
+	text := formatNewGrades(grades, week)
 	if text == "" {
 		return
 	}
@@ -35,7 +40,7 @@ func (b *Bot) NotifyNewGrades(grades []model.SchoolGrade) {
 	}
 }
 
-// sendSchoolReview posts the review of the school week containing now. Like
+// sendSchoolReview posts the review of the school week reviewWeek picks. Like
 // the dish suggestions it runs off the ticker's goroutine, so a slow Moodle
 // does not hold back the other clocks, and one run at a time. A failed read is
 // logged and the review skipped: half a review would read as a quiet week.
@@ -51,7 +56,7 @@ func (b *Bot) sendSchoolReview(ctx context.Context, now time.Time) {
 	if svc == nil {
 		return
 	}
-	week := svc.Week(now)
+	week := b.reviewWeek(now)
 	if week.N < 0 {
 		b.logger.Info("bot: school review skipped, the school year has not started", "week", week.N)
 		return
@@ -74,20 +79,36 @@ func (b *Bot) sendSchoolReview(ctx context.Context, now time.Time) {
 	}()
 }
 
+// reviewWeek is the school week a review at now covers: from Friday to
+// Sunday the week now is in, from Monday to Thursday the one before. A week
+// is not settled when its lessons end: tests are done over the weekend and
+// the last lesson points come in on Monday morning, so the review after that
+// is the one about the week just gone.
+func (b *Bot) reviewWeek(now time.Time) moodle.Week {
+	svc := b.cfg.Moodle
+	switch now.In(b.cfg.Loc).Weekday() {
+	case time.Monday, time.Tuesday, time.Wednesday, time.Thursday:
+		return svc.Week(now.AddDate(0, 0, -7))
+	default:
+		return svc.Week(now)
+	}
+}
+
 // reviewTimeout bounds /review: the wait for a sync in progress plus the
 // service's own bound on the reads.
 const reviewTimeout = 10 * time.Minute
 
-// cmdReview answers /review with the review of the current school week, in
-// the chat that asked: the Friday one posted on demand, to check it in a
+// cmdReview answers /review with the review of the week reviewWeek picks, in
+// the chat that asked: the weekly one posted on demand, to check it in a
 // private chat or post it again. Unlike /grades it reads Moodle, so it takes a
 // while; the handler runs on its own goroutine.
 func (b *Bot) cmdReview(c tele.Context) error { return b.reviewInChat(c, b.now()) }
 
-// reviewInChat sends the review of the week containing now to c's chat.
+// reviewInChat sends the review of the week reviewWeek picks at now to c's
+// chat.
 func (b *Bot) reviewInChat(c tele.Context, now time.Time) error {
 	svc := b.cfg.Moodle
-	week := svc.Week(now)
+	week := b.reviewWeek(now)
 	if week.N < 0 {
 		return c.Send("📅 Навчальний рік ще не почався — огляду немає.")
 	}
@@ -120,12 +141,142 @@ func (b *Bot) cmdGrades(c tele.Context) error {
 // lowAverage marks a subject whose average is below it 🔴 (початковий рівень).
 const lowAverage = 4.0
 
-// formatNewGrades is the Rich HTML table of the grades one sync found: per
-// grade the subject with its level, the grade, and the subject's average as it
-// moved («7,5 → 6,3»). What kind of grade it is goes under the table when all
-// are of one kind, else beside each grade — never the item's running number,
-// which read as a second grade. No grades, no message ("").
-func formatNewGrades(grades []model.SchoolGrade) string {
+// goodWeek is the week's teacher's grade below which the week is warned
+// about: 7 is where the school's «достатній» level starts.
+const goodWeek = 7.0
+
+// formatNewGrades is the Rich HTML of the grades one sync found. The
+// teacher's weekly grades come first, as lesson points (formatLessonPoints);
+// any other grade (a test, a term grade) follows in a table of its own. No
+// grades, no message (""). week is the current school week, -1 when unknown.
+func formatNewGrades(grades []model.SchoolGrade, week int) string {
+	var lessons, others []model.SchoolGrade
+	for _, g := range grades {
+		if _, ok := model.TeacherGradeWeek(g.Name); ok {
+			lessons = append(lessons, g)
+		} else {
+			others = append(others, g)
+		}
+	}
+	return formatLessonPoints(lessons, week) + formatOtherGrades(others)
+}
+
+// formatLessonPoints shows each new teacher's grade as what it is: the
+// week's running total. Per subject the points this sync added («+2,5», «0»
+// for a lesson graded nothing, «−1» for a correction), the week's total, and
+// the most the week can still reach. A week that can no longer reach goodWeek
+// is marked ⚠️ and named under the table, with the lessons left to make up
+// for it. A grade of a past week (graded late, or corrected) says which week,
+// and its lessons being over, it is that week's result.
+func formatLessonPoints(grades []model.SchoolGrade, week int) string {
+	if len(grades) == 0 {
+		return ""
+	}
+	var sb strings.Builder
+	sb.WriteString("<h4>📝 Бали за уроки</h4>")
+	sb.WriteString(`<table compact><tr><th>Предмет</th><th align="center">Додано</th>` +
+		`<th align="center">За тиждень</th><th align="center">Можливо</th></tr>`)
+	var perLesson, warnings []string
+	for _, g := range grades {
+		n, _ := model.TeacherGradeWeek(g.Name)
+		name := html.EscapeString(g.CourseName)
+		subject := name
+		if week >= 0 && n != week {
+			subject += fmt.Sprintf(" · тиж. %d", n)
+		}
+		reach := "—"
+		if g.WeekLessons > 0 {
+			wr := reachOfWeek(g.GradeRaw, g.WeekLessons)
+			if week >= 0 && n < week {
+				// Its lessons are over: what came late is the week's result.
+				wr.ceiling, wr.left = g.GradeRaw, 0
+			}
+			reach = model.FormatGrade(wr.ceiling)
+			perLesson = append(perLesson, name+" "+model.FormatGrade(wr.perLesson))
+			if wr.ceiling < goodWeek {
+				reach = "⚠️ " + reach
+				warnings = append(warnings, weekWarning(name, wr))
+			}
+		}
+		fmt.Fprintf(&sb, `<tr><td>%s</td><td align="center"><b>%s</b></td><td align="center">%s</td><td align="center">%s</td></tr>`,
+			subject, pointsAdded(g), html.EscapeString(tidyGrade(g.GradeText)), reach)
+	}
+	sb.WriteString("</table>")
+	for _, w := range warnings {
+		fmt.Fprintf(&sb, "<p>%s</p>", w)
+	}
+	note := "За тиждень — до 12 балів, кожен урок — рівна частка."
+	if len(perLesson) > 0 {
+		note += " Максимум за урок: " + strings.Join(perLesson, ", ") + "."
+	}
+	fmt.Fprintf(&sb, "<p><i>%s</i></p>", note)
+	return sb.String()
+}
+
+// weekReach is what a week's teacher's grade can still become.
+type weekReach struct {
+	perLesson float64 // the most one lesson adds
+	ceiling   float64 // the most the week can still reach
+	left      int     // lessons of the week not graded yet
+}
+
+// reachOfWeek works out a week's ceiling from its running total and its
+// number of lessons. Which lessons are already graded nobody says, and the
+// teacher may enter two at once, so the count is the fewest that explain the
+// total: at least one (there is a grade), and no fewer than total/perLesson
+// rounded up. More may be graded than that, so the ceiling can be too high —
+// a warning may come late, never falsely.
+func reachOfWeek(total float64, lessons int) weekReach {
+	per := model.WeekGradeMax / float64(lessons)
+	graded := max(1, int(math.Ceil(total/per-1e-9)))
+	graded = min(graded, lessons)
+	left := lessons - graded
+	return weekReach{
+		perLesson: per,
+		ceiling:   min(model.WeekGradeMax, total+float64(left)*per),
+		left:      left,
+	}
+}
+
+// weekWarning is the line under the table for a week that can no longer
+// reach goodWeek.
+func weekWarning(subject string, wr weekReach) string {
+	ceiling := model.FormatGrade(wr.ceiling)
+	switch wr.left {
+	case 0:
+		return fmt.Sprintf("⚠️ %s: уроки тижня оцінено, вийшло %s з 12.", subject, ceiling)
+	case 1:
+		return fmt.Sprintf("⚠️ %s: цього тижня вже не більше %s з 12 — на наступному уроці треба постаратися.", subject, ceiling)
+	default:
+		return fmt.Sprintf("⚠️ %s: цього тижня вже не більше %s з 12 — на наступних %d уроках треба постаратися.", subject, ceiling, wr.left)
+	}
+}
+
+// pointsAdded is what this sync changed a weekly grade by: «+2,5», «0» for a
+// lesson graded nothing, «−1» when the teacher lowered it.
+func pointsAdded(g model.SchoolGrade) string {
+	prev := 0.0
+	if g.PrevGradeRaw != nil {
+		prev = *g.PrevGradeRaw
+	}
+	d := g.GradeRaw - prev
+	s := model.FormatGrade(math.Abs(d))
+	switch {
+	case s == "0":
+		return "0"
+	case d > 0:
+		return "+" + s
+	default:
+		return "−" + s
+	}
+}
+
+// formatOtherGrades is the Rich HTML table of the new grades that are not a
+// teacher's weekly grade: per grade the subject with its level, the grade,
+// and the subject's average as it moved («7,5 → 6,3»). What kind of grade it
+// is goes under the table when all are of one kind, else beside each grade —
+// never the item's running number, which read as a second grade.
+func formatOtherGrades(grades []model.SchoolGrade) string {
 	if len(grades) == 0 {
 		return ""
 	}

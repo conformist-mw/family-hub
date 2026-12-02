@@ -1199,12 +1199,19 @@ the handlers feed.
   it needs no column of its own. The grade's kind («Контрольна робота») goes under
   the table, or beside each grade when one sync brings several kinds; the
   item's running number never shows — «ОВ 12 — 4» read as two grades.
-- **The weekly review is the same table as `/grades`** with one more column: subject with
-  its level, the average, the week's quizzes graded («1/2»; «—» when the week
-  has none, «?» when its contents could not be read) and the grades given that
-  week, tests in bold, weakest average first. A line of «Предмет — оцінено 0/2
-  тестів · сер. 8,2» per subject with the grades on a second line read as a
-  wall of text, and «ОВ 12 — 4» as two grades. Under it, the **quarter
+- **The weekly review is a table like `/grades`, about the week**: subject
+  coloured by the week, the week's total as Moodle has it (the «Тиждень N»
+  category of the gradebook, read live with the contents), the week's quizzes
+  graded («1/2»; «—» when the week has none, «?» when its contents could not
+  be read) and the grades given that week, tests in bold, weakest week first.
+  The course average it used to show is the year's and hardly moves; the
+  week's total is what says how the week went — the school's report portal
+  shows the same. A line of «Предмет — оцінено 0/2 тестів · сер. 8,2» per
+  subject with the grades on a second line read as a wall of text, and «ОВ 12
+  — 4» as two grades. Then the verdict: «👏 Можна похвалити» names the
+  subjects whose week reached 7, «👀 Потрібна увага» each one below 4 with
+  that week's lesson topics to go over — what a parent does with the table,
+  said outright. Under it, the **quarter
   forecast**: per subject the quarter's average over the weeks up to the
   reviewed one, the most it can still reach if every week left gets 12, and
   the average the weeks left need for the next level (4, 7, 10; at the top,

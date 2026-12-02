@@ -79,3 +79,32 @@ func subjectOf(group string) string {
 	}
 	return strings.TrimSpace(group[:i])
 }
+
+// lessonsPerWeek is how many lessons a week subject has: the commonest count
+// over the four weeks before now's, the larger on a tie. A week without any
+// of its lessons (a holiday) is left out rather than counted as none, and the
+// current week is still being held and recorded. 0 when there is no such
+// week.
+func lessonsPerWeek(lessons []PortalLesson, subject string, now time.Time) int {
+	loc := now.Location()
+	thisWeek := mondayOf(time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc))
+	from := thisWeek.AddDate(0, 0, -scheduleLookback)
+	perWeek := map[time.Time]int{}
+	for _, l := range lessons {
+		s := l.Start.In(loc)
+		day := time.Date(s.Year(), s.Month(), s.Day(), 0, 0, 0, 0, loc)
+		if day.Before(from) || !day.Before(thisWeek) || subjectOf(l.Group) != subject {
+			continue
+		}
+		perWeek[mondayOf(day)]++
+	}
+	seen := map[int]int{}
+	best, bestSeen := 0, 0
+	for _, n := range perWeek {
+		seen[n]++
+		if seen[n] > bestSeen || (seen[n] == bestSeen && n > best) {
+			best, bestSeen = n, seen[n]
+		}
+	}
+	return best
+}

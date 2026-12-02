@@ -134,29 +134,67 @@ func (s *Service) subjectPlan(ctx context.Context, p *SubjectPlan, userID int64,
 // ("Чверть II").
 var quarterCategory = regexp.MustCompile(`(?i)^[\s\p{Zs}]*Чверть`)
 
-// weekTotals reads week n's total and its quarter's average off a course's
-// gradebook. Moodle lists a quarter's category right before the weeks in it
-// («Чверть II», «Тиждень 9» … «Тиждень 16», «Семестрова» …), and the API
-// gives no other way to tell which quarter a week is in, so the quarter is
-// the one last listed before the week.
-func weekTotals(items []GradeItem, n int) (week, quarter *float64) {
-	var current *float64
+// Quarter is one school quarter of a course's gradebook: its average so far
+// and its weeks, with the totals of those graded. Moodle averages the graded
+// weeks, so an ungraded one does not count yet.
+type Quarter struct {
+	Name    string
+	Average *float64 // nil while no week is graded
+	Weeks   []int    // every week of the quarter, in order
+	Graded  map[int]float64
+}
+
+// quarterOf finds the quarter week n is in. Moodle lists a quarter's category
+// right before the weeks in it («Чверть II», «Тиждень 9» … «Тиждень 16»,
+// «Семестрова» …), and the API gives no other way to tell which quarter a
+// week is in, so a quarter's weeks are the ones listed after it up to the next
+// category that is not a week.
+func quarterOf(items []GradeItem, n int) (Quarter, bool) {
+	var cur *Quarter
+	found := false
+	var out Quarter
 	for _, it := range items {
 		if it.ItemType != "category" {
 			continue
 		}
 		if num, ok := sectionWeek(it.ItemName); ok {
+			if cur == nil {
+				continue
+			}
+			cur.Weeks = append(cur.Weeks, num)
+			if it.GradeRaw != nil {
+				cur.Graded[num] = *it.GradeRaw
+			}
 			if num == n {
-				return it.GradeRaw, current
+				found = true
 			}
 			continue
 		}
-		current = nil
+		if found {
+			break
+		}
+		cur = nil
 		if quarterCategory.MatchString(it.ItemName) {
-			current = it.GradeRaw
+			out = Quarter{Name: strings.TrimSpace(it.ItemName), Average: it.GradeRaw, Graded: map[int]float64{}}
+			cur = &out
 		}
 	}
-	return nil, nil
+	return out, found
+}
+
+// weekTotals reads week n's total and its quarter's average off a course's
+// gradebook; nil for either that has none.
+func weekTotals(items []GradeItem, n int) (week, quarter *float64) {
+	for _, it := range items {
+		if num, ok := sectionWeek(it.ItemName); ok && num == n && it.ItemType == "category" {
+			week = it.GradeRaw
+			break
+		}
+	}
+	if q, ok := quarterOf(items, n); ok {
+		quarter = q.Average
+	}
+	return week, quarter
 }
 
 // lessonNumber is the "Урок 21." a lesson page's title starts with.

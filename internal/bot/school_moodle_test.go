@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -109,7 +110,7 @@ func TestFormatNewGradesLessonPoints(t *testing.T) {
 		// A correction of last week, its lessons all graded.
 		{Name: "Оцінка вчителя 12", GradeRaw: 5, GradeText: "5,0", CourseName: "Геометрія",
 			PrevGradeRaw: avgOf(6), WeekLessons: 2},
-		// The week's lessons could not be read: no ceiling.
+		// The timetable could not be read: no ceiling, nothing to set it against.
 		{Name: "Оцінка вчителя 13", GradeRaw: 4, GradeText: "4,0", CourseName: "Фізика"},
 		{Name: "Контрольна робота 12", GradeRaw: 12, GradeText: "12,0", CourseName: "Алгебра",
 			CourseAverage: "6,5", CoursePrevAverage: "6,3", CourseAverageNum: avgOf(6.5)},
@@ -117,20 +118,43 @@ func TestFormatNewGradesLessonPoints(t *testing.T) {
 	want := `<h4>📝 Бали за уроки</h4>` +
 		`<table compact><tr><th>Предмет</th><th align="center">Додано</th>` +
 		`<th align="center">За тиждень</th><th align="center">Можливо</th></tr>` +
-		`<tr><td>Біологія</td><td align="center"><b>0</b></td><td align="center">0</td><td align="center">⚠️ 6</td></tr>` +
-		`<tr><td>Англійська</td><td align="center"><b>+2,5</b></td><td align="center">4,5</td><td align="center">10,5</td></tr>` +
+		`<tr><td>Біологія</td><td align="center"><b>🔴 0 з 6</b></td><td align="center">0</td><td align="center">⚠️ 6</td></tr>` +
+		`<tr><td>Англійська</td><td align="center"><b>🟢 +2,5 з 3</b></td><td align="center">4,5</td><td align="center">10,5</td></tr>` +
 		`<tr><td>Геометрія · тиж. 12</td><td align="center"><b>−1</b></td><td align="center">5</td><td align="center">⚠️ 5</td></tr>` +
 		`<tr><td>Фізика</td><td align="center"><b>+4</b></td><td align="center">4</td><td align="center">—</td></tr>` +
 		`</table>` +
 		`<p>⚠️ Біологія: цього тижня вже не більше 6 з 12 — на наступному уроці треба постаратися.</p>` +
 		`<p>⚠️ Геометрія: уроки тижня оцінено, вийшло 5 з 12.</p>` +
-		`<p><i>За тиждень — до 12 балів, кожен урок — рівна частка. Максимум за урок: Біологія 6, Англійська 3, Геометрія 6.</i></p>` +
+		`<p><i>За тиждень — до 12 балів, кожен урок — рівна частка: 12 ділиться на уроки предмета за тиждень за розкладом школи.</i></p>` +
 		`<h4>🆕 Нова оцінка</h4>` +
 		`<table compact><tr><th>Предмет</th><th align="center">Оцінка</th><th align="center">Середній</th></tr>` +
 		`<tr><td>🟡 Алгебра</td><td align="center"><b>12</b></td><td align="center">6,3 → 6,5</td></tr>` +
 		`</table><footer>Контрольна робота</footer>`
 	if text != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", text, want)
+	}
+}
+
+func TestPointsAddedOutOfALesson(t *testing.T) {
+	for _, tc := range []struct {
+		prev     *float64
+		now, per float64
+		want     string
+	}{
+		{nil, 1.2, 2.4, "🟡 +1,2 з 2,4"},
+		{avgOf(2), 2, 2.4, "🔴 0 з 2,4"},
+		{avgOf(1), 3.4, 2.4, "🟢 +2,4 з 2,4"},
+		// Two lessons entered at once: out of two lessons' worth.
+		{avgOf(2), 6.5, 2.4, "🟢 +4,5 з 4,8"},
+		// One lesson a week: out of the whole week.
+		{nil, 3, 12, "🔴 +3 з 12"},
+		{avgOf(5), 4, 2.4, "−1"},
+		{nil, 4, 0, "+4"},
+	} {
+		g := model.SchoolGrade{GradeRaw: tc.now, PrevGradeRaw: tc.prev}
+		if got := pointsAdded(g, tc.per); got != tc.want {
+			t.Errorf("%v → %v per %v: %q, want %q", tc.prev, tc.now, tc.per, got, tc.want)
+		}
 	}
 }
 
@@ -554,6 +578,21 @@ func fakeMoodle(t *testing.T, gate <-chan struct{}, logins *atomic.Int32, failLo
 				{"id":702,"name":"Контрольна робота 2","modname":"quiz","instance":502},
 				{"id":703,"name":"Пояснення","modname":"label","instance":503},
 				{"id":704,"name":"Оцінка вчителя 12","modname":"quiz","instance":504}]}]`)
+		case "core_webservice_get_site_info":
+			fmt.Fprint(w, `{"userid":1001}`)
+		case "gradereport_user_get_grade_items":
+			// Quarter II, weeks 9–16, of which 10–12 are graded: 6, 0, 2,2.
+			fmt.Fprint(w, `{"usergrades":[{"gradeitems":[
+				{"id":1,"itemname":"Чверть II","itemtype":"category","graderaw":2.733},
+				{"id":2,"itemname":"Тиждень 9","itemtype":"category","graderaw":null},
+				{"id":3,"itemname":"Тиждень 10","itemtype":"category","graderaw":6},
+				{"id":4,"itemname":"Тиждень 11","itemtype":"category","graderaw":0},
+				{"id":5,"itemname":"Тиждень 12","itemtype":"category","graderaw":2.2},
+				{"id":6,"itemname":"Тиждень 13","itemtype":"category","graderaw":null},
+				{"id":7,"itemname":"Тиждень 14","itemtype":"category","graderaw":null},
+				{"id":8,"itemname":"Тиждень 15","itemtype":"category","graderaw":null},
+				{"id":9,"itemname":"Тиждень 16","itemtype":"category","graderaw":null},
+				{"id":10,"itemname":"Семестрова","itemtype":"category","graderaw":null}]}]}`)
 		default:
 			t.Errorf("unexpected Moodle call %q", fn)
 			fmt.Fprint(w, `{"exception":"x","errorcode":"unexpected","message":"unexpected"}`)
@@ -613,7 +652,10 @@ func TestReviewCommandAnswersInTheChat(t *testing.T) {
 	if len(got) != 1 || got[0].ChatID != "42" {
 		t.Fatalf("sent %+v, want one message to chat 42", got)
 	}
-	assertContainsAll(t, got[0].Rich.HTML, "<h3>📅 Тиждень 12 · 23.11–29.11</h3>", `<td align="center">1/2</td>`)
+	assertContainsAll(t, got[0].Rich.HTML, "<h3>📅 Тиждень 12 · 23.11–29.11</h3>", `<td align="center">1/2</td>`,
+		// The quarter forecast, from the course's gradebook.
+		"<h4>📈 Чверть II · тиждень 4 з 8, лишилось 4</h4>",
+		`<tr><td>🔴 Алгебра</td><td align="center"><b>2,7</b></td><td align="center">8</td><td>на 4 — по 5</td></tr>`)
 }
 
 // From Monday to Thursday the review is about the week just gone.
@@ -742,5 +784,79 @@ func TestSchoolReviewWithoutMoodleDoesNothing(t *testing.T) {
 	}
 	if got := sent(); len(got) != 0 {
 		t.Fatalf("sent %+v", got)
+	}
+}
+
+func quarterII(avg *float64, graded map[int]float64) *moodle.Quarter {
+	return &moodle.Quarter{Name: "Чверть II", Average: avg,
+		Weeks: []int{9, 10, 11, 12, 13, 14, 15, 16}, Graded: graded}
+}
+
+func TestOutlookOf(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		q       *moodle.Quarter
+		n       int
+		current float64
+		ceiling string
+		target  float64
+		need    string
+		left    int
+	}{
+		// Week 9 ungraded and past: it does not count, the average is of four.
+		{"low, the next level is 4", quarterII(avgOf(1.025), map[int]float64{10: 0, 11: 1.1, 12: 0, 13: 3}),
+			13, 1.025, "5,7", 4, "8", 3},
+		{"top level, holding it", quarterII(nil, map[int]float64{9: 10, 10: 11, 11: 9, 12: 10, 13: 12}),
+			13, 10.4, "11", 10, "9,3", 3},
+		{"zeros with one week left", quarterII(avgOf(0), map[int]float64{9: 0, 10: 0, 11: 0, 12: 0, 13: 0, 14: 0, 15: 0}),
+			15, 0, "1,5", 4, "32", 1},
+		{"quarter over", quarterII(avgOf(6), map[int]float64{15: 6, 16: 6}), 16, 6, "6", 7, "0", 0},
+	} {
+		o, ok := outlookOf(*tc.q, tc.n)
+		if !ok {
+			t.Fatalf("%s: no outlook", tc.name)
+		}
+		if math.Abs(o.current-tc.current) > 1e-9 || model.FormatGrade(o.ceiling) != tc.ceiling ||
+			o.target != tc.target || model.FormatGrade(o.need) != tc.need || o.left != tc.left {
+			t.Errorf("%s: %+v, want current %v ceiling %s target %v need %s left %d",
+				tc.name, o, tc.current, tc.ceiling, tc.target, tc.need, tc.left)
+		}
+	}
+	if _, ok := outlookOf(*quarterII(nil, map[int]float64{}), 13); ok {
+		t.Error("an outlook with no graded week")
+	}
+}
+
+func TestFormatQuarterForecast(t *testing.T) {
+	block, note := formatQuarterForecast(13, []moodle.CourseProgress{
+		{Name: "Фізика", Quarter: quarterII(avgOf(10.4), map[int]float64{9: 10, 10: 11, 11: 9, 12: 10, 13: 12})},
+		{Name: "Біологія", Quarter: quarterII(avgOf(1.025), map[int]float64{10: 0, 11: 1.1, 12: 0, 13: 3})},
+		{Name: "Хімія", Quarter: quarterII(avgOf(0), map[int]float64{9: 0, 10: 0, 11: 0, 12: 0, 13: 0})},
+		{Name: "Мистецтво"}, // not weekly: no quarter
+		{Name: "Право", Quarter: quarterII(nil, map[int]float64{})},
+	})
+	want := `<h4>📈 Чверть II · тиждень 5 з 8, лишилось 3</h4>` +
+		`<table compact><tr><th>Предмет</th><th align="center">Зараз</th><th align="center">Макс.</th><th>Що треба</th></tr>` +
+		`<tr><td>🔴 Хімія</td><td align="center"><b>0</b></td><td align="center">4,5</td><td>на 4 — по 10,7</td></tr>` +
+		`<tr><td>🔴 Біологія</td><td align="center"><b>1</b></td><td align="center">5,7</td><td>на 4 — по 8</td></tr>` +
+		`<tr><td>🟢 Фізика</td><td align="center"><b>10,4</b></td><td align="center">11</td><td>на 10 — по 9,3</td></tr>` +
+		`</table>`
+	if block != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", block, want)
+	}
+	if !strings.Contains(note, "наступний рівень") {
+		t.Errorf("note = %q", note)
+	}
+	if b, n := formatQuarterForecast(13, []moodle.CourseProgress{{Name: "Мистецтво"}}); b != "" || n != "" {
+		t.Errorf("forecast without quarters: %q / %q", b, n)
+	}
+}
+
+// A week after the reviewed one is still being graded: its first lesson's
+// points do not make it a week of the average.
+func TestOutlookLeavesTheWeekInProgress(t *testing.T) {
+	o, ok := outlookOf(*quarterII(avgOf(4.5), map[int]float64{12: 9, 13: 0}), 12)
+	if !ok || o.current != 9 || o.left != 4 {
+		t.Fatalf("outlook = %+v, want current 9 with 4 weeks left", o)
 	}
 }

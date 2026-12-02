@@ -3,12 +3,14 @@ package moodle
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -285,21 +287,34 @@ func TestSyncNotifiesNewGradesOfKnownCourses(t *testing.T) {
 	}
 }
 
+// physicsTimetable is the portal's lessons around Wed 25 Nov: physics three
+// times a week, twice in a short week, and once so far this week.
+var physicsTimetable = portalRows(
+	"2026-11-23 10:00 | Фізика 9-А",
+	"2026-11-20 10:00 | Фізика 9-А", "2026-11-18 11:00 | Фізика 9-А", "2026-11-16 10:00 | Фізика 9-А",
+	"2026-11-19 09:00 | Алгебра 9-А",
+	"2026-11-13 10:00 | Фізика 9-А", "2026-11-11 11:00 | Фізика 9-А", "2026-11-09 10:00 | Фізика 9-А",
+	"2026-11-06 10:00 | Фізика 9-А", "2026-11-04 11:00 | Фізика 9-А",
+)
+
+// portalRows is a student-lessons report of the given "start | group" rows.
+func portalRows(rows ...string) string {
+	var parts []string
+	for _, r := range rows {
+		start, group, _ := strings.Cut(r, " | ")
+		parts = append(parts, fmt.Sprintf(`{"start":%q,"group":%q,"visited":true,"on_time":true,"to_end":true,"minutes":45}`, start, group))
+	}
+	return `{"rows":[` + strings.Join(parts, ",") + `]}`
+}
+
 // A teacher's weekly grade that moved is announced with the value it had and
-// the lessons of its week, counted in that week's section of the course.
+// how many lessons a week the subject has, by the portal's timetable.
 func TestSyncAnnouncesWeeklyGradeWithItsLessons(t *testing.T) {
 	f := newSyncFixture(t, day)
+	f.svc.portal = newPortal(newFakePortal(t, physicsTimetable).url, portalPage)
 	f.site.set("202", physicsItemsWith("2.5"))
 	f.syncOK(t)
 
-	f.site.mu.Lock()
-	f.site.courseBody[courseKey(fnContents, "202")] = `[
- {"id":1,"name":"Тиждень 10","modules":[{"instance":1,"modname":"lesson"}]},
- {"id":2,"name":"Тиждень 11. Сила","modules":[
-  {"instance":11,"modname":"lesson"},{"instance":12,"modname":"label"},
-  {"instance":13,"modname":"lesson"},{"instance":601,"modname":"quiz"},
-  {"instance":14,"modname":"lesson"}]}]`
-	f.site.mu.Unlock()
 	f.site.set("202", physicsItemsWith("6.5"))
 	f.syncOK(t)
 
@@ -312,21 +327,42 @@ func TestSyncAnnouncesWeeklyGradeWithItsLessons(t *testing.T) {
 	}
 }
 
-// A course whose contents cannot be read still has its grade announced, only
-// without the week's lessons.
-func TestSyncAnnouncesWeeklyGradeWhenLessonsUnreadable(t *testing.T) {
-	f := newSyncFixture(t, day)
-	f.site.set("202", physicsItemsWith("2.5"))
-	f.syncOK(t)
+// Without the timetable — no portal, or one that cannot be read — the grade
+// is still announced, only without its lessons.
+func TestSyncAnnouncesWeeklyGradeWithoutTheTimetable(t *testing.T) {
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	t.Cleanup(down.Close)
+	for name, portal := range map[string]*Portal{
+		"no portal":   nil,
+		"portal down": newPortal(down.URL, portalPage),
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newSyncFixture(t, day)
+			f.svc.portal = portal
+			f.site.set("202", physicsItemsWith("2.5"))
+			f.syncOK(t)
+			f.site.set("202", physicsItemsWith("6.5"))
+			f.syncOK(t)
 
-	f.site.mu.Lock()
-	f.site.courseStatus[courseKey(fnContents, "202")] = http.StatusInternalServerError
-	f.site.mu.Unlock()
-	f.site.set("202", physicsItemsWith("6.5"))
-	f.syncOK(t)
+			if len(f.sent) != 1 || len(f.sent[0]) != 1 || f.sent[0][0].WeekLessons != 0 {
+				t.Fatalf("sent %+v, want the grade with no lessons", f.sent)
+			}
+		})
+	}
+}
 
-	if len(f.sent) != 1 || len(f.sent[0]) != 1 || f.sent[0][0].WeekLessons != 0 {
-		t.Fatalf("sent %+v, want the grade with no lessons", f.sent)
+func TestLessonsPerWeek(t *testing.T) {
+	p := newFakePortal(t, physicsTimetable)
+	lessons, err := newPortal(p.url, portalPage).Lessons(context.Background(), testUser, testPassword, syncLoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for subject, want := range map[string]int{"Фізика": 3, "Алгебра": 1, "Хімія": 0} {
+		if got := lessonsPerWeek(lessons, subject, day); got != want {
+			t.Errorf("%s: %d lessons a week, want %d", subject, got, want)
+		}
 	}
 }
 

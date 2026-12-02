@@ -46,12 +46,15 @@ makes a variant the day's plan, which the next morning's menu then opens with.
 
 The bot also follows the child's school gradebook in Moodle. New grades reach
 the group within twenty minutes, one message per sync that finds any. The
-teacher's weekly grade is shown as lesson points — what the lesson added, the
-week's total out of 12, and what the week can still reach — with a warning when
-a low lesson leaves the week short of 7. `/grades` shows a table of every
+teacher's weekly grade is shown as lesson points — what the lesson added out
+of the most it could («+1,2 з 2,4», with the school's timetable saying how many
+lessons share the week's 12), the week's total, and what the week can still
+reach — with a warning when a low lesson leaves the week short of 7. `/grades` shows a table of every
 subject's average and grades, weakest first, and on Monday a review of the week
 just gone — a table of the same shape — says, per subject, how many of that
-week's quizzes are graded and what was graded. `/review` sends that review on
+week's quizzes are graded and what was graded, and forecasts the quarter: the
+average so far, the most it can still reach, and what the weeks left need for
+the next level. `/review` sends that review on
 demand to the chat that asks. `/tomorrow` — and, the evening before a school
 day, the bot on its own — lists the next school day's subjects with their
 quarter and week grades and the topics of the week's lessons, weakest first:

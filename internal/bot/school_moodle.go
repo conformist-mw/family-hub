@@ -206,8 +206,6 @@ func formatLessonPoints(grades []model.SchoolGrade, week int) string {
 	for _, w := range warnings {
 		fmt.Fprintf(&sb, "<p>%s</p>", w)
 	}
-	sb.WriteString("<p><i>За тиждень — до 12 балів, кожен урок — рівна частка: " +
-		"12 ділиться на уроки предмета за тиждень за розкладом школи.</i></p>")
 	return sb.String()
 }
 

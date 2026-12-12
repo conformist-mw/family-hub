@@ -58,17 +58,21 @@ func (b *Bot) onText(c tele.Context) error {
 	// If this user just tapped a button that asks for a reply, their next
 	// message is that reply — handled in any chat type. Routed strictly by
 	// kind: a field-edit tap wants the new value for that visit
-	// (time/title/who), the evening check's "Інше" wants what was eaten.
+	// (time/title/who), the evening check's "Інше" wants what was eaten —
+	// unless that meal was answered since, and the message is ordinary.
 	if e, ok := b.awaiting.take(senderID(c), now); ok {
 		switch e.kind {
 		case awaitApptEdit:
 			return b.applyEdit(c, e.apptID, e.field, text, now)
 		case awaitMealOther:
-			// Only armed by the "Інше" button, which is registered only with
-			// a recognizer, so cfg.Dish is set here.
-			return b.recognise(c, nil, "", text, &e.plateFor)
+			if !b.mealAnswered(e.plateFor) {
+				// Only armed by the "Інше" button, which is registered only
+				// with a recognizer, so cfg.Dish is set here.
+				return b.recognise(c, nil, "", text, &e.plateFor)
+			}
+		default:
+			return nil
 		}
-		return nil
 	}
 
 	// In groups the bot must not run every message through Gemini — capture is

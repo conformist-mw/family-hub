@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"familyhub/internal/dish"
 	"familyhub/internal/menu"
 	"familyhub/internal/model"
+	"familyhub/internal/store"
 )
 
 // The cooking log: photograph a plate, the bot works out which of the family's
@@ -177,7 +179,7 @@ func (b *Bot) onPhoto(c tele.Context) error {
 	caption := strings.TrimSpace(c.Message().Caption)
 	cmd, rest := splitCommand(caption)
 	var pinned *plateFor
-	if e, ok := b.awaiting.takeMealOther(senderID(c), b.now()); ok {
+	if e, ok := b.awaiting.takeMealOther(senderID(c), b.now()); ok && !b.mealAnswered(e.plateFor) {
 		pinned = &e.plateFor
 	} else if !isPrivate(c) && cmd != "/cooked" {
 		return nil
@@ -229,6 +231,33 @@ func (p *plateFor) again() *plateFor {
 		return nil
 	}
 	return &plateFor{date: p.date, meal: p.meal, retried: true}
+}
+
+// mealAnswered is whether the meal a pending "Інше" asks about got its answer
+// some other way: from the Mini App's picker, a tap on the check, or «Не
+// вдома». The question is then stale, and the next message is the person's
+// own again rather than a paid call that ends in "could not read". A store
+// that cannot tell leaves the question standing.
+func (b *Bot) mealAnswered(p plateFor) bool {
+	date := p.date.Format(time.DateOnly)
+	eaten, err := b.store.EatenOn(date)
+	if err != nil {
+		b.logger.Error("bot: meals of the asked day", "date", date, "err", err)
+		return false
+	}
+	for _, m := range eaten {
+		if m.Meal == string(p.meal) {
+			return true
+		}
+	}
+	msg, err := b.store.EveningMessage(date)
+	if err != nil {
+		if !store.IsNotFound(err) {
+			b.logger.Error("bot: evening check of the asked day", "date", date, "err", err)
+		}
+		return false
+	}
+	return slices.Contains(msg.Away, string(p.meal))
 }
 
 // recognise asks the model about the plate and shows the card. pinned is nil

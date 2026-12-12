@@ -757,3 +757,51 @@ func TestEveningOtherUnreadableAnswerAsksOnceMore(t *testing.T) {
 		t.Fatalf("a third message still went to the model: %v", c.sent)
 	}
 }
+
+// "Інше" tapped, then the meal answered elsewhere — the Mini App's picker or
+// «Не вдома»: the question is stale, and the next message is ordinary chat
+// rather than an answer the model is asked to read.
+func TestEveningOtherDroppedOnceTheMealIsAnswered(t *testing.T) {
+	today := func(b *Bot) time.Time { return midnight(b.now(), b.cfg.Loc) }
+
+	t.Run("eaten", func(t *testing.T) {
+		b := otherBot(t, "")
+		soup := ensureDish(t, b, "Суп")
+		date := today(b).Format(time.DateOnly)
+		b.awaiting.setMealOther(7, plateFor{date: today(b), meal: menu.Lunch}, b.now())
+		if _, _, err := b.store.RecordEaten(soup.ID, date, string(menu.Lunch), "Аня", false); err != nil {
+			t.Fatal(err)
+		}
+		if c := groupSay(b, "а що на вечерю?"); len(c.sent) != 0 {
+			t.Fatalf("a message after the lunch was recorded went to the model: %v", c.sent)
+		}
+	})
+
+	t.Run("dinner still open", func(t *testing.T) {
+		b := otherBot(t, "")
+		soup := ensureDish(t, b, "Суп")
+		date := today(b).Format(time.DateOnly)
+		b.awaiting.setMealOther(7, plateFor{date: today(b), meal: menu.Dinner}, b.now())
+		if _, _, err := b.store.RecordEaten(soup.ID, date, string(menu.Lunch), "Аня", false); err != nil {
+			t.Fatal(err)
+		}
+		if c := groupSay(b, "щось смачне"); len(c.sent) != 1 || !strings.Contains(c.sent[0], "Не розпізнав") {
+			t.Fatalf("sent %q, want the dinner question still answered by this message", c.sent)
+		}
+	})
+
+	t.Run("away", func(t *testing.T) {
+		b := otherBot(t, "")
+		date := today(b).Format(time.DateOnly)
+		if err := b.store.SaveEveningMessage(model.EveningMessage{Date: date, ChatID: -100, MessageID: 1}); err != nil {
+			t.Fatal(err)
+		}
+		b.awaiting.setMealOther(7, plateFor{date: today(b), meal: menu.Lunch}, b.now())
+		if err := b.store.MarkAway(date, string(menu.Lunch)); err != nil {
+			t.Fatal(err)
+		}
+		if c := groupSay(b, "дякую"); len(c.sent) != 0 {
+			t.Fatalf("a message after «Не вдома» went to the model: %v", c.sent)
+		}
+	})
+}

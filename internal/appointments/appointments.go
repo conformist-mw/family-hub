@@ -41,6 +41,10 @@ type Form struct {
 	Status   string
 	Note     string
 	Cost     string // empty means "nobody wrote it down"; "0" means it was free
+	// Quiet saves without a message to the family group. The children read
+	// that chat too, and not every price is theirs to see; the default stays
+	// loud because the group is how everyone else learns what was booked.
+	Quiet bool
 }
 
 // InvalidField is the shared field-level validation error. It stays named here
@@ -186,7 +190,9 @@ func (s *Service) Create(f Form, by string) (model.Appointment, error) {
 	if err != nil {
 		return saved, err
 	}
-	s.announce(GroupAddText([]model.Appointment{saved}, by, s.loc))
+	if !f.Quiet {
+		s.announce(GroupAddText([]model.Appointment{saved}, by, s.loc))
+	}
 	return saved, nil
 }
 
@@ -211,8 +217,18 @@ func (s *Service) Update(id int64, f Form, by string) (model.Appointment, error)
 	// editor is not the author.
 	a.Person = actor.Resolve(a.Person, by)
 	a.CreatedBy = prev.CreatedBy
+	a.CostPromptMsgID = prev.CostPromptMsgID
 	if err := s.store.UpdateAppointment(a); err != nil {
 		return a, err
+	}
+	// The amount answers the bot's question in the group, so the question is
+	// closed — otherwise it hangs there open, inviting a reply that is no
+	// longer needed. A quiet save closes it without saying how much.
+	if prev.Cost == nil && a.Cost != nil && a.CostPromptMsgID != nil {
+		s.closeCostPrompt(a, !f.Quiet)
+	}
+	if f.Quiet {
+		return a, nil
 	}
 	if a.Status == model.ApptStatusCancelled && prev.Status != model.ApptStatusCancelled {
 		s.announce(GroupCancelText(a, by, s.loc))
@@ -274,6 +290,19 @@ func (s *Service) announce(text string) {
 	}
 	if err := s.notify.NotifyHTML(text); err != nil {
 		s.log.Error("appointments: notify group", "err", err)
+	}
+}
+
+// closeCostPrompt is best-effort for the same reason announce is. Only a
+// notifier that can edit its own messages does it; the rest leave the
+// question open, which is what happened before anyone could close it.
+func (s *Service) closeCostPrompt(a model.Appointment, showCost bool) {
+	closer, ok := s.notify.(CostPromptCloser)
+	if !ok {
+		return
+	}
+	if err := closer.CloseCostPrompt(a, showCost); err != nil {
+		s.log.Warn("appointments: close cost prompt", "err", err, "id", a.ID)
 	}
 }
 

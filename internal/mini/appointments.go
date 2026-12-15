@@ -27,13 +27,14 @@ type writeForm struct {
 	Status   string `json:"status"`
 	Note     string `json:"note"`
 	Cost     string `json:"cost"`
+	Quiet    bool   `json:"quiet"`
 }
 
 func (w writeForm) form() appointments.Form {
 	return appointments.Form{
 		Title: w.Title, Person: w.Person, Location: w.Location,
 		Date: w.Date, Time: w.Time, EndTime: w.EndTime, Duration: w.Duration,
-		Status: w.Status, Note: w.Note, Cost: w.Cost,
+		Status: w.Status, Note: w.Note, Cost: w.Cost, Quiet: w.Quiet,
 	}
 }
 

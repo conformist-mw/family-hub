@@ -65,6 +65,7 @@ type appointmentFormData struct {
 	Date        string // form field: YYYY-MM-DD, split out of StartsAt
 	Time        string // form field: HH:MM
 	Cost        string // form field: raw text, so a bad value survives a re-render
+	Quiet       bool   // the "don't tell the group" box, kept ticked across a re-render
 	Persons     []model.Person
 	Statuses    []statusOption
 	IsEdit      bool
@@ -247,6 +248,7 @@ func appointmentForm(r *http.Request) (appointments.Form, bool) {
 		Status:   r.FormValue("status"),
 		Note:     r.FormValue("note"),
 		Cost:     r.FormValue("cost"),
+		Quiet:    r.FormValue("quiet") != "",
 	}, true
 }
 
@@ -264,6 +266,7 @@ func (a *App) renderAppointmentFormError(w http.ResponseWriter, appt model.Appoi
 		Date:        strings.TrimSpace(form.Date),
 		Time:        strings.TrimSpace(form.Time),
 		Cost:        strings.TrimSpace(form.Cost),
+		Quiet:       form.Quiet,
 		Persons:     a.appointmentPersons(),
 		Statuses:    apptStatusOptions,
 		IsEdit:      isEdit,

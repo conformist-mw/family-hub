@@ -308,3 +308,81 @@ func TestTheWebPlaceholderIsNeverWrittenAsAPerson(t *testing.T) {
 		t.Errorf("created_by = %q, want empty — the surface could not name an author", stored.CreatedBy)
 	}
 }
+
+// promptBot is the group plus the bot's own cost question in it.
+type promptBot struct {
+	recorder
+	closed []closedPrompt
+}
+
+type closedPrompt struct {
+	msgID    int64
+	showCost bool
+}
+
+func (p *promptBot) CloseCostPrompt(a model.Appointment, showCost bool) error {
+	p.closed = append(p.closed, closedPrompt{msgID: *a.CostPromptMsgID, showCost: showCost})
+	return nil
+}
+
+// A price the children should not see is saved without a word to the group,
+// on either write.
+func TestQuietSaveTellsNobody(t *testing.T) {
+	group := &recorder{}
+	svc, _ := testService(t, group)
+
+	f := validForm()
+	f.Cost = "12000"
+	f.Quiet = true
+	created, err := svc.Create(f, "Олег")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	f.Cost = "13000"
+	if _, err := svc.Update(created.ID, f, "Олег"); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if len(group.sent) != 0 {
+		t.Fatalf("quiet saves reached the group: %q", group.sent)
+	}
+}
+
+// The bot asked in the group; the answer came through a form instead. The
+// question gets closed either way — a quiet save without the amount.
+func TestCostFromFormClosesTheBotsQuestion(t *testing.T) {
+	for _, quiet := range []bool{false, true} {
+		bot := &promptBot{}
+		svc, st := testService(t, bot)
+
+		created, err := svc.Create(validForm(), "Олег")
+		if err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+		if err := st.SetAppointmentCostPrompt(created.ID, 555); err != nil {
+			t.Fatalf("SetAppointmentCostPrompt: %v", err)
+		}
+		bot.sent = nil
+
+		f := validForm()
+		f.Cost = "12000"
+		f.Quiet = quiet
+		if _, err := svc.Update(created.ID, f, "Олег"); err != nil {
+			t.Fatalf("Update: %v", err)
+		}
+		if len(bot.closed) != 1 || bot.closed[0] != (closedPrompt{msgID: 555, showCost: !quiet}) {
+			t.Errorf("quiet=%v: closed prompts = %+v", quiet, bot.closed)
+		}
+		if quiet && len(bot.sent) != 0 {
+			t.Errorf("quiet save reached the group: %q", bot.sent)
+		}
+
+		// A later edit leaves the already-answered question alone.
+		f.Cost = "13000"
+		if _, err := svc.Update(created.ID, f, "Олег"); err != nil {
+			t.Fatalf("Update: %v", err)
+		}
+		if len(bot.closed) != 1 {
+			t.Errorf("quiet=%v: prompt closed %d times", quiet, len(bot.closed))
+		}
+	}
+}

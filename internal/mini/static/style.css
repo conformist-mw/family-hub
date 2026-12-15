@@ -395,6 +395,14 @@ button.row {
 .field select:focus,
 .field textarea:focus { outline: none; }
 .field-error { color: var(--danger); font-size: 13px; }
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.check-row input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .help { color: var(--hint); font-size: 12px; }
 .help-ok { color: var(--accent); font-size: 13px; }
 

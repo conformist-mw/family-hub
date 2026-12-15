@@ -20,6 +20,14 @@ type Notifier interface {
 	NotifyHTML(text string) error
 }
 
+// CostPromptCloser is what a Notifier can also do when it is the bot: edit its
+// own "скільки коштувало?" question (a.CostPromptMsgID) once the amount came
+// in some other way. showCost false closes it without the amount, for a save
+// that was meant to stay out of the group.
+type CostPromptCloser interface {
+	CloseCostPrompt(a model.Appointment, showCost bool) error
+}
+
 func GroupAddText(items []model.Appointment, by string, loc *time.Location) string {
 	head := "🆕 Новий візит"
 	if len(items) > 1 {

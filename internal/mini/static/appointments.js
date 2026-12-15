@@ -83,6 +83,8 @@ export function AppointmentList({ days, truncated, onOpen, onAdd }) {
 const EMPTY = {
   title: '', person: '', location: '', date: '', time: '',
   endTime: '', duration: '', status: 'planned', note: '', cost: '',
+  // Per save, never stored: an edit starts loud again.
+  quiet: false,
   // Display only: which day header the row was tapped under.
   dayLabel: '',
 }
@@ -278,6 +280,7 @@ export function AppointmentForm({ initial, suggest, onSaved, onCancel }) {
       // recomputed from them rather than carried along stale.
       endTime: '', duration: values.duration,
       status: values.status, note: values.note, cost: values.cost,
+      quiet: values.quiet,
     }
     try {
       if (isEdit) await api(`/appointments/${initial.id}`, { method: 'PUT', body })
@@ -330,6 +333,13 @@ export function AppointmentForm({ initial, suggest, onSaved, onCancel }) {
         <${Field} label="Нотатка">
           <textarea rows="2" value=${values.note} onInput=${set('note')}></textarea>
         <//>
+        <!-- The children are in the group too: a price that is not theirs to
+             see can be saved without the message that would show it. -->
+        <label class="check-row">
+          <input type="checkbox" checked=${values.quiet}
+            onChange=${(e) => { const v = e.target.checked; setValues((s) => ({ ...s, quiet: v })) }} />
+          <span>Не повідомляти групу</span>
+        </label>
       </div>
 
       ${error && !error.field && html`<p class="field-error">${error.message}</p>`}

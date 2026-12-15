@@ -265,6 +265,23 @@ func TestWritesReachTheFamilyGroup(t *testing.T) {
 	}
 }
 
+// "Не повідомляти групу" on the phone keeps the save out of the group.
+func TestQuietWriteFromThePhone(t *testing.T) {
+	st := testStore(t)
+	fam := &group{}
+	h := testRouterWithNotifier(t, st, []int64{42}, 0, fam)
+
+	body := strings.Replace(validBody, `"cost":"800"}`, `"cost":"12000","quiet":true}`, 1)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, signedRequest(t, http.MethodPost, "/mini/api/appointments", body))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: status = %d, body = %s", rec.Code, rec.Body)
+	}
+	if len(fam.sent) != 0 {
+		t.Errorf("quiet write reached the group: %q", fam.sent)
+	}
+}
+
 // A visit called off is cancelled, not deleted: it keeps its row, the group
 // hears about it, and a second tap takes it back.
 func TestCancelAndRestoreFromThePhone(t *testing.T) {

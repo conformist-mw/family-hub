@@ -63,6 +63,10 @@
     <textarea name="note" placeholder="необов’язково">{{$d.Appointment.Note}}</textarea>
   </label>
 
+  <label class="checkbox">
+    <input type="checkbox" name="quiet" value="1" {{if $d.Quiet}}checked{{end}}> Не повідомляти групу
+  </label>
+
   <div class="form-actions">
     <button class="btn primary" type="submit">Зберегти</button>
     <a class="btn" href="/appointments">Скасувати</a>

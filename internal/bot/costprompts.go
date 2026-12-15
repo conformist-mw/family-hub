@@ -8,6 +8,7 @@ import (
 
 	tele "gopkg.in/telebot.v4"
 
+	"familyhub/internal/appointments"
 	"familyhub/internal/model"
 )
 
@@ -163,6 +164,28 @@ func (b *Bot) costReply(c tele.Context) (bool, error) {
 		b.logger.Warn("bot: edit cost prompt", "err", err, "id", a.ID)
 	}
 	return true, c.Reply("✅ Записав " + money(amount))
+}
+
+var _ appointments.CostPromptCloser = (*Bot)(nil)
+
+// CloseCostPrompt folds an amount that arrived through the web or the Mini App
+// into the prompt, the way a reply does, and drops its buttons. With showCost
+// false the prompt only says the amount is in: the whole point of a quiet save
+// is that the group does not learn it.
+func (b *Bot) CloseCostPrompt(a model.Appointment, showCost bool) error {
+	if b.cfg.NotifyChat == 0 || a.CostPromptMsgID == nil {
+		return nil
+	}
+	text := b.formatAppt(a)
+	if !showCost {
+		a.Cost = nil
+		text = b.formatAppt(a) + "\n\n💸 Суму записано."
+	}
+	_, err := b.b.Edit(
+		tele.StoredMessage{MessageID: strconv.FormatInt(*a.CostPromptMsgID, 10), ChatID: b.cfg.NotifyChat},
+		text, b.appMarkup(), tele.ModeHTML,
+	)
+	return err
 }
 
 // parseAmount reads the shapes a person actually types: "800", "800 грн",

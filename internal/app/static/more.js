@@ -23,7 +23,8 @@ const GROUPS = [
     title: 'Дім',
     items: [
       { label: 'Показання', screen: 'meters', Icon: IconGauge, badge: 'meters' },
-      { label: 'Звіт за місяць', href: '/meters/report', Icon: IconList },
+      // The report itself needs an address and a month; they are picked there.
+      { label: 'Звіт за місяць', href: '/meters', Icon: IconList },
     ],
   },
   {

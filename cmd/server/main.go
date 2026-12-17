@@ -308,6 +308,7 @@ func buildHandler(webHandler, miniHandler, appHandler http.Handler) http.Handler
 		root.Handle("/mini/", miniHandler)
 	}
 	if miniHandler != nil && appHandler != nil {
+		root.Handle("GET /{$}", phoneToApp(webHandler))
 		root.Handle("/app/", appHandler)
 		root.Handle("/app/api/", miniHandler)
 		for _, p := range app.APIPrefixes {
@@ -315,6 +316,24 @@ func buildHandler(webHandler, miniHandler, appHandler http.Handler) http.Handler
 		}
 	}
 	return root
+}
+
+// phoneToApp sends a phone that arrives at the site's root to the installed
+// app: the root is the address people type and save, and an icon saved from it
+// would open the desktop site. Only an arrival is sent on. A link inside the
+// site still leads to its front page, and ?site asks for it by name, for the
+// app's own link, which iOS may open in a browser view that looks like an
+// arrival.
+func phoneToApp(site http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		phone := r.Header.Get("Sec-CH-UA-Mobile") == "?1" || strings.Contains(r.UserAgent(), "Mobi")
+		if phone && r.Header.Get("Sec-Fetch-Site") != "same-origin" && !r.URL.Query().Has("site") {
+			w.Header().Set("Cache-Control", "no-store")
+			http.Redirect(w, r, "/app/", http.StatusFound)
+			return
+		}
+		site.ServeHTTP(w, r)
+	})
 }
 
 // withMenuEnv sets the menu's three clocks. The menu is exempt from

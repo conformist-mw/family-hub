@@ -83,7 +83,7 @@ export function More({ badges = {}, onOpen }) {
       </section>
       <p class="sec-empty more-foot">
         <span class="more-ext"><${IconExternal} size=${13} /></span> — відкривається повна версія сайту.
-        <a href="/">Відкрити сайт</a>
+        <a href="/?site">Відкрити сайт</a>
       </p>
     </main>`
 }

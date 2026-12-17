@@ -91,7 +91,8 @@ launch payload plus an allowlist of user ids — so it bypasses oauth without
 being open.
 
 `/app/` is an installable PWA with screens of its own, grown from the Mini
-App's. It stays behind the login proxy and takes the person from the proxy's
+App's. A phone that opens the site's root is sent there; a computer gets the web
+UI. It stays behind the login proxy and takes the person from the proxy's
 identity headers; `/mini/api` never reads those, because nothing in front of it
 overwrites them. Without a network it opens and shows the last data it saw;
 writes need a connection.

@@ -118,3 +118,37 @@ func TestMiniAbsentWhenDisabled(t *testing.T) {
 		t.Fatalf("GET /mini/api/appointments = 200 with the Mini App disabled")
 	}
 }
+
+func TestRootSendsPhonesToTheApp(t *testing.T) {
+	h := testHandler(t)
+	const (
+		iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1"
+		mac    = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/26.0 Safari/605.1.15"
+	)
+	for _, tc := range []struct {
+		name, path, ua, site string
+		toApp                bool
+	}{
+		{"phone, typed or from an icon", "/", iphone, "none", true},
+		{"phone, back from the login", "/", iphone, "same-site", true},
+		{"phone, no fetch metadata", "/", iphone, "", true},
+		{"phone, link inside the site", "/", iphone, "same-origin", false},
+		{"phone, asked for the site", "/?site", iphone, "none", false},
+		{"phone, another page of the site", "/stats", iphone, "none", false},
+		{"computer", "/", mac, "none", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			r.Header.Set("User-Agent", tc.ua)
+			if tc.site != "" {
+				r.Header.Set("Sec-Fetch-Site", tc.site)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, r)
+			toApp := rec.Code == http.StatusFound && rec.Header().Get("Location") == "/app/"
+			if toApp != tc.toApp || (!tc.toApp && rec.Code != http.StatusOK) {
+				t.Errorf("status %d, location %q", rec.Code, rec.Header().Get("Location"))
+			}
+		})
+	}
+}

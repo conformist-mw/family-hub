@@ -87,6 +87,9 @@ type Config struct {
 	// meal is recorded here. The bot implements it; nil leaves them as they
 	// were.
 	Menu MenuBoard
+	// WebUser names the person the forward-auth proxy signed in, or returns
+	// actor.Unknown. It is consulted only under /app; nil leaves /app unmounted.
+	WebUser func(*http.Request) string
 	// Now is injectable for tests; nil means time.Now.
 	Now func() time.Time
 }
@@ -131,6 +134,7 @@ type Router struct {
 	v            *verifier
 	loc          *time.Location
 	now          func() time.Time
+	webUser      func(*http.Request) string
 	// assetVersion busts caches on restart; see handleShell.
 	assetVersion string
 }
@@ -168,6 +172,7 @@ func NewRouter(st *store.Store, logger *slog.Logger, cfg Config) (http.Handler, 
 		v:            newVerifier(cfg.BotToken, cfg, logger, cfg.Now),
 		loc:          cfg.Loc,
 		now:          cfg.Now,
+		webUser:      cfg.WebUser,
 		assetVersion: strconv.FormatInt(cfg.Now().Unix(), 10),
 	}
 	if u := cfg.devFixtureUser(); u != 0 {
@@ -224,6 +229,11 @@ func NewRouter(st *store.Store, logger *slog.Logger, cfg Config) (http.Handler, 
 		// them adjacent is what stops a later edit from separating them.
 		mux.HandleFunc("GET /mini/api/reminders/history", rt.handleChoreHistory)
 		mux.HandleFunc("GET /mini/api/reminders/{id}/history", rt.handleOneChoreHistory)
+	}
+	// The installed app's screens live in internal/app; its API is these
+	// handlers, under the proxy's login.
+	if rt.webUser != nil {
+		mux.Handle("/app/api/", rt.handleProxied(mux))
 	}
 	return mux, nil
 }

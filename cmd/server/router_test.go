@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"familyhub/internal/app"
 	"familyhub/internal/db"
 	"familyhub/internal/mini"
 	"familyhub/internal/store"
@@ -33,17 +34,23 @@ func testHandler(t *testing.T) http.Handler {
 		t.Fatalf("migrate: %v", err)
 	}
 
-	miniHandler, err := mini.NewRouter(store.New(database), logger, mini.Config{
+	st := store.New(database)
+	miniHandler, err := mini.NewRouter(st, logger, mini.Config{
 		BotToken:     "123456:test-bot-token",
 		AllowedUsers: []int64{42},
 		DevUser:      42,
 		Loc:          time.UTC,
+		WebUser:      web.ActorName,
 	})
 	if err != nil {
 		t.Fatalf("mini.NewRouter: %v", err)
 	}
+	appHandler, err := app.New(app.Config{Store: st, Logger: logger, Loc: time.UTC})
+	if err != nil {
+		t.Fatalf("app.New: %v", err)
+	}
 
-	return buildHandler(web.NewRouter(database, logger, "", nil, nil, nil, nil), miniHandler)
+	return buildHandler(web.NewRouter(database, logger, "", nil, nil, nil, nil), miniHandler, appHandler)
 }
 
 func TestRoutesReachTheirOwnSurface(t *testing.T) {
@@ -59,6 +66,12 @@ func TestRoutesReachTheirOwnSurface(t *testing.T) {
 		{"/", http.StatusOK},                      // web dashboard
 		{"/healthz", http.StatusOK},
 		{"/mini/api/nope", http.StatusNotFound},
+		{"/app/", http.StatusOK},
+		{"/app/sw.js", http.StatusOK},
+		{"/app/api/home", http.StatusOK},           // internal/mini's
+		{"/app/api/meters/due", http.StatusOK},     // internal/app's
+		{"/app/api/lessons/visits", http.StatusOK}, // internal/app's
+		{"/app/api/nope", http.StatusNotFound},
 	}
 	for _, tc := range cases {
 		rec := httptest.NewRecorder()
@@ -97,7 +110,7 @@ func TestMiniAbsentWhenDisabled(t *testing.T) {
 		t.Fatalf("migrate: %v", err)
 	}
 
-	h := buildHandler(web.NewRouter(database, logger, "", nil, nil, nil, nil), nil)
+	h := buildHandler(web.NewRouter(database, logger, "", nil, nil, nil, nil), nil, nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/mini/api/appointments", nil))
 

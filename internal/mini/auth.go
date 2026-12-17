@@ -94,6 +94,10 @@ type launcher struct {
 // authenticate resolves the Telegram user behind a request. It never logs the
 // payload itself: initData carries the user's name and username.
 func (v *verifier) authenticate(r *http.Request) (launcher, *apiError) {
+	if who, ok := proxyUser(r); ok {
+		return who, nil
+	}
+
 	raw := initDataFromHeader(r.Header.Get("Authorization"))
 
 	if raw == "" && v.devUser != 0 {

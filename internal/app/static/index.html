@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f2f3f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#17181c" media="(prefers-color-scheme: dark)">
+  <!-- iOS: full screen from the home screen, with the status bar drawn over
+       the page; style.css lays a ground of the page's colour under it. -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Family Hub">
+  <meta name="format-detection" content="telephone=no">
+  <title>Family Hub</title>
+  <!-- The manifest and icons come from /mini/assets/, the prefix with no login
+       in front: a phone installing the app fetches them without the session
+       cookie, and behind the login they would come back as its page. -->
+  <link rel="manifest" href="/mini/assets/manifest.json">
+  <link rel="icon" href="/mini/assets/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/mini/assets/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="/mini/assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="/app/assets/__V__/style.css">
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/app/assets/__V__/app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' }))
+    }
+  </script>
+</body>
+</html>

@@ -203,7 +203,7 @@ func (a *App) handleMealSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	set := formSet(r.PostForm, "dish", "new")
-	if _, err := a.Meals.Eaten(date, meal, actorName(r), set); err != nil {
+	if _, err := a.Meals.Eaten(date, meal, ActorName(r), set); err != nil {
 		if !kitchen.IsInvalid(err) {
 			a.serverError(w, err)
 			return
@@ -465,7 +465,7 @@ func (a *App) handleMenuSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := a.Meals.Plan(date, actorName(r), sets); err != nil {
+	if _, err := a.Meals.Plan(date, ActorName(r), sets); err != nil {
 		if !kitchen.IsInvalid(err) {
 			a.serverError(w, err)
 			return

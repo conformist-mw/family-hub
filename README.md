@@ -29,7 +29,8 @@ appointments and open chores above all of them, because "what is happening now"
 belongs over the domains rather than inside one.
 
 Three ways in, one SQLite file behind them: a web UI for the desk, a Telegram
-bot in the family group, and a Telegram Mini App for the phone. An ICS feed
+bot in the family group, and a phone app — inside Telegram as a Mini App, or
+installed on the home screen from `/app/`. An ICS feed
 carries the family's events to Home Assistant.
 
 Every morning the bot posts what to cook today: three dishes for lunch and
@@ -88,6 +89,12 @@ The original spreadsheet had a few sharp edges this app removes:
 The Mini App authenticates the person who opened it — an HMAC over Telegram's
 launch payload plus an allowlist of user ids — so it bypasses oauth without
 being open.
+
+`/app/` is an installable PWA with screens of its own, grown from the Mini
+App's. It stays behind the login proxy and takes the person from the proxy's
+identity headers; `/mini/api` never reads those, because nothing in front of it
+overwrites them. Without a network it opens and shows the last data it saw;
+writes need a connection.
 
 ## Domain model
 

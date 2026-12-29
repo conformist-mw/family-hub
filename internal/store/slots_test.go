@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -211,5 +212,49 @@ func TestDeletingASlotTakesItsVersions(t *testing.T) {
 	}
 	if h, _ := st.SlotHistories(); len(h) != 0 {
 		t.Fatalf("the deleted slot still reaches the feed")
+	}
+}
+
+// The calendar names the courses an absence cancels, so the store has to hand
+// them over without splitting one absence into several.
+func TestAnUpcomingAbsenceCarriesTheCoursesItCancels(t *testing.T) {
+	st := testStore(t)
+	trainer := func(name string) int64 {
+		t.Helper()
+		id, err := st.FindOrCreateTrainer(name)
+		if err != nil {
+			t.Fatalf("FindOrCreateTrainer: %v", err)
+		}
+		if err := st.CreateAbsence(id, "2026-09-10", "2026-09-12", model.AbsenceVacation, ""); err != nil {
+			t.Fatalf("CreateAbsence: %v", err)
+		}
+		return id
+	}
+	teaching, idle := trainer("Ірина"), trainer("Олена")
+
+	seedCourse(t, st, model.Enrollment{Person: "Петро", Name: "Балет", BillingType: model.BillingPerLesson, TrainerID: &teaching})
+	seedCourse(t, st, model.Enrollment{Person: "Маша", Name: "Балет", BillingType: model.BillingPerLesson, TrainerID: &teaching})
+	archived := seedCourse(t, st, model.Enrollment{Person: "Маша", Name: "Танці", BillingType: model.BillingPerLesson, TrainerID: &teaching})
+	e, err := st.GetEnrollment(archived)
+	if err != nil {
+		t.Fatalf("GetEnrollment: %v", err)
+	}
+	e.Active = false
+	if err := st.UpdateEnrollment(e); err != nil {
+		t.Fatalf("UpdateEnrollment: %v", err)
+	}
+
+	got, err := st.UpcomingAbsences("2026-09-11")
+	if err != nil {
+		t.Fatalf("UpcomingAbsences: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d absences, want one per trainer: %+v", len(got), got)
+	}
+	if got[0].TrainerID != teaching || strings.Join(got[0].Courses, "|") != "Маша · Балет|Петро · Балет" {
+		t.Errorf("teaching trainer: %+v", got[0])
+	}
+	if got[1].TrainerID != idle || len(got[1].Courses) != 0 {
+		t.Errorf("trainer without courses: %+v", got[1])
 	}
 }

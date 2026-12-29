@@ -116,14 +116,18 @@ func (s *Store) AllActiveSlots() ([]SlotWithEnrollment, error) {
 
 // UpcomingAbsences returns absences of active trainers that have not fully
 // passed as of the given date — the ICS feed renders them as all-day events,
-// and the expansion drops the lessons that fall inside them.
+// and the expansion drops the lessons that fall inside them. Each carries the
+// active courses it cancels; a trainer without any still gets their absence.
 func (s *Store) UpcomingAbsences(date string) ([]model.TrainerAbsence, error) {
 	rows, err := s.db.Query(`
-		SELECT a.id, a.trainer_id, t.name, a.date_from, a.date_to, a.kind, a.comment
+		SELECT a.id, a.trainer_id, t.name, a.date_from, a.date_to, a.kind, a.comment,
+		       COALESCE(p.name || ' · ' || e.name, '')
 		FROM trainer_absences a
-		JOIN trainers t ON t.id = a.trainer_id
+		JOIN trainers t         ON t.id = a.trainer_id
+		LEFT JOIN enrollments e ON e.trainer_id = t.id AND e.active = 1
+		LEFT JOIN persons p     ON p.id = e.person_id
 		WHERE t.active = 1 AND a.date_to >= ?
-		ORDER BY a.date_from, a.id`, date)
+		ORDER BY a.date_from, a.id, p.name, e.name, e.id`, date)
 	if err != nil {
 		return nil, err
 	}
@@ -131,10 +135,18 @@ func (s *Store) UpcomingAbsences(date string) ([]model.TrainerAbsence, error) {
 	var out []model.TrainerAbsence
 	for rows.Next() {
 		var a model.TrainerAbsence
-		if err := rows.Scan(&a.ID, &a.TrainerID, &a.Trainer, &a.DateFrom, &a.DateTo, &a.Kind, &a.Comment); err != nil {
+		var course string
+		if err := rows.Scan(&a.ID, &a.TrainerID, &a.Trainer, &a.DateFrom, &a.DateTo, &a.Kind, &a.Comment, &course); err != nil {
 			return nil, err
 		}
-		out = append(out, a)
+		// One row per course: rows of the same absence arrive together.
+		if n := len(out); n == 0 || out[n-1].ID != a.ID {
+			out = append(out, a)
+		}
+		if course != "" {
+			last := &out[len(out)-1]
+			last.Courses = append(last.Courses, course)
+		}
 	}
 	return out, rows.Err()
 }

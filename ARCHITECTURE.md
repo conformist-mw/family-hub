@@ -308,7 +308,8 @@ links already mixed the daily (Баланс, Заняття) with the reference 
     stale-but-open page into a silent no-op
   - `/calendar.ics` — one feed for HA's Remote Calendar: weekly RRULE events
     per lesson slot (with EXDATE holes for trainer absences), all-day absence
-    events, one VEVENT per appointment (from 30 days back, non-cancelled), and
+    events titled by the active courses they cancel (the trainer's name only
+    when there are none), one VEVENT per appointment (from 30 days back, non-cancelled), and
     one VEVENT per reminder occurrence (−30…+90 days; closed ones stay, marked
     `✓` for done and `✗` for skipped). UIDs are `slot-N` / `absence-N` /
     `appointment-N` / `reminder-N-<yyyymmddThhmm>`, all suffixed `@familyhub`.

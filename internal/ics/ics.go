@@ -80,7 +80,7 @@ func Render(lessons []schedule.Lesson, absences []model.TrainerAbsence,
 		writeLine(&b, "DTSTART;VALUE=DATE:"+from.Format("20060102"))
 		// DTEND is exclusive for all-day events (RFC 5545); date_to is inclusive.
 		writeLine(&b, "DTEND;VALUE=DATE:"+to.AddDate(0, 0, 1).Format("20060102"))
-		writeLine(&b, "SUMMARY:"+escape(prefix+": "+a.Trainer))
+		writeLine(&b, "SUMMARY:"+escape(prefix+": "+absenceSubject(a)))
 		writeLine(&b, "END:VEVENT")
 	}
 
@@ -165,6 +165,16 @@ func appointmentSummary(a model.Appointment) string {
 		return a.Title + " · " + a.Person
 	}
 	return a.Title
+}
+
+// absenceSubject names what an absence cancels: the courses, which is what the
+// family plans around. The trainer's name is the fallback for one who
+// currently teaches nothing.
+func absenceSubject(a model.TrainerAbsence) string {
+	if len(a.Courses) > 0 {
+		return strings.Join(a.Courses, ", ")
+	}
+	return a.Trainer
 }
 
 // summary is "Person · Class" (e.g. "Маша · Балет"), or just the class name.

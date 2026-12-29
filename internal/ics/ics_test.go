@@ -237,6 +237,32 @@ func TestTheOtherSourcesStillRender(t *testing.T) {
 	}
 }
 
+func TestAnAbsenceNamesTheCoursesNotTheTrainer(t *testing.T) {
+	loc := kyiv(t)
+	now := time.Date(2026, 9, 5, 12, 0, 0, 0, loc)
+	for _, tc := range []struct {
+		name    string
+		courses []string
+		want    string
+	}{
+		{"one course", []string{"Маша · Балет"}, "SUMMARY:Відпустка: Маша · Балет\n"},
+		{"two courses", []string{"Маша · Балет", "Петро · Балет"},
+			"SUMMARY:Відпустка: Маша · Балет\\, Петро · Балет\n"},
+		{"no courses", nil, "SUMMARY:Відпустка: Ірина\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := Render(nil, []model.TrainerAbsence{{
+				ID: 4, TrainerID: 1, Trainer: "Ірина", Courses: tc.courses,
+				DateFrom: "2026-09-10", DateTo: "2026-09-12", Kind: model.AbsenceVacation,
+			}}, nil, nil, loc, now)
+			got := strings.ReplaceAll(string(body), "\r\n", "\n")
+			if !strings.Contains(got, tc.want) {
+				t.Fatalf("want %q in:\n%s", tc.want, got)
+			}
+		})
+	}
+}
+
 func TestAnEmptyCalendarIsStillValid(t *testing.T) {
 	loc := kyiv(t)
 	body := string(Render(nil, nil, nil, nil, loc, time.Date(2026, 9, 5, 12, 0, 0, 0, loc)))

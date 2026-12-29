@@ -163,6 +163,10 @@ type TrainerAbsence struct {
 	DateTo    string
 	Kind      string
 	Comment   string
+
+	// Courses are the active courses the absence cancels, each as
+	// "Person · Class". Only UpcomingAbsences fills it, for the calendar.
+	Courses []string
 }
 
 // Slot is a course's weekly slot as it stands right now: the identity row plus

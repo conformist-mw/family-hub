@@ -497,7 +497,7 @@ for exactly that reason.
 - Commands: `/start`, `/help`, `/balance`, `/stats`, `/add` (lessons),
   `/visit`, `/week`, `/list` (appointments), `/app` (Mini App) and, when
   Moodle is configured, `/grades` and, with the week anchor, `/review` and —
-  with the report portal too — `/tomorrow` (see "School grades"). The "/" menu is set
+  with the report portal too — `/tomorrow` and `/noschool` (see "School grades"). The "/" menu is set
   on startup.
 - **Opening the Mini App from the group** (`internal/bot/miniapp.go`): a menu
   button and an inline `web_app` button are both private-chat only, so what
@@ -1299,8 +1299,12 @@ the handlers feed.
   repeats week to week, and going back past an empty one skips a holiday
   week. Today is never the source, because a lesson reaches the portal two to
   three hours after it ends and a half-recorded day would pass for a short
-  one. A holiday on the day itself is unknowable and is planned as an
-  ordinary day; the message says so. A CRM group («Алгебра 9-А») matches the
+  one. The school publishes no holidays, so the family enters them:
+  `/noschool 31.12-10.01` in the bot (`internal/bot/school_days_off.go`; table
+  `school_days_off`, migration 0019, a row per day) marks days that `/tomorrow`
+  and the evening plan step over; `/noschool скасувати …` unmarks them, and
+  with no dates it lists what is ahead. A holiday nobody entered is planned as
+  an ordinary day. A CRM group («Алгебра 9-А») matches the
   Moodle course whose name, without its class number, is the group's name
   without its last word.
 - **Topics and grades are Moodle's, read live.** For each subject of the day:

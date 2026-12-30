@@ -177,9 +177,30 @@ func TestNextSchoolDay(t *testing.T) {
 		name    string
 		now     time.Time
 		lessons []PortalLesson
+		off     map[string]bool
 		day     string
 		want    []string
 	}{
+		{
+			name:    "a day off is stepped over",
+			now:     wed,
+			lessons: lessonsAt("2026-11-19 09:00 | Хімія", "2026-11-20 10:00 | Географія"),
+			off:     map[string]bool{"2026-11-26": true},
+			day:     "27.11",
+			want:    []string{"27.11 10:00 Географія"},
+		},
+		{
+			// Thursday to the next Friday: the first day back is a Monday
+			// twelve days ahead, past the week looked at without a break.
+			name:    "a break longer than a week",
+			now:     wed,
+			lessons: lessonsAt("2026-11-19 09:00 | Хімія", "2026-11-23 10:00 | Географія"),
+			off: map[string]bool{"2026-11-26": true, "2026-11-27": true, "2026-11-28": true,
+				"2026-11-29": true, "2026-11-30": true, "2026-12-01": true, "2026-12-02": true,
+				"2026-12-03": true, "2026-12-04": true},
+			day:  "07.12",
+			want: []string{"07.12 10:00 Географія"},
+		},
 		{
 			name: "tomorrow is last week's same weekday, in order of time",
 			now:  wed,
@@ -219,7 +240,7 @@ func TestNextSchoolDay(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			day, sched, ok := nextSchoolDay(tc.lessons, tc.now)
+			day, sched, ok := nextSchoolDay(tc.lessons, tc.off, tc.now)
 			if tc.day == "" {
 				if ok {
 					t.Fatalf("found %s %v, want nothing", day.Format("02.01"), scheduleText(sched))

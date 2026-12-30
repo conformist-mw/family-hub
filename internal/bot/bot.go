@@ -355,6 +355,7 @@ func New(cfg Config, st *store.Store, parser *parse.Parser, logger *slog.Logger)
 	}
 	if cfg.tomorrowCommandEnabled() {
 		tb.Handle("/tomorrow", bot.cmdTomorrow)
+		tb.Handle("/noschool", bot.cmdNoSchool)
 	}
 
 	// Populate the "/" menu — how the group discovers the appointment commands
@@ -379,7 +380,8 @@ func New(cfg Config, st *store.Store, parser *parse.Parser, logger *slog.Logger)
 		cmds = append(cmds, tele.Command{Text: "review", Description: "Огляд шкільного тижня"})
 	}
 	if cfg.tomorrowCommandEnabled() {
-		cmds = append(cmds, tele.Command{Text: "tomorrow", Description: "Що завтра в школі: уроки, теми, що спитати"})
+		cmds = append(cmds, tele.Command{Text: "tomorrow", Description: "Що завтра в школі: уроки, теми, що спитати"},
+			tele.Command{Text: "noschool", Description: "Шкільні вихідні й канікули: /noschool 31.12-10.01"})
 	}
 	cmds = append(cmds,
 		tele.Command{Text: "week", Description: "Записи на найближчий тиждень"},

@@ -23,11 +23,12 @@ type ScheduledLesson struct {
 // timetable is what the same weekday held the last time it held anything.
 // Only days before today count, since today's lessons reach the portal hours
 // after they end and a half-recorded day would pass for a short one. ok is
-// false when nothing in the coming week has a weekday with recent lessons.
+// false when no weekday has recent lessons.
 //
-// A holiday on the day itself is not known anywhere, so it is predicted as an
-// ordinary day.
-func nextSchoolDay(lessons []PortalLesson, now time.Time) (day time.Time, sched []ScheduledLesson, ok bool) {
+// The school publishes no holidays, so the only ones known are those the
+// family entered: off holds them (YYYY-MM-DD) and they are stepped over. Any
+// other holiday is predicted as an ordinary day.
+func nextSchoolDay(lessons []PortalLesson, off map[string]bool, now time.Time) (day time.Time, sched []ScheduledLesson, ok bool) {
 	loc := now.Location()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
 	byDate := map[time.Time][]PortalLesson{}
@@ -38,9 +39,14 @@ func nextSchoolDay(lessons []PortalLesson, now time.Time) (day time.Time, sched 
 			byDate[d] = append(byDate[d], l)
 		}
 	}
-	for ahead := 1; ahead <= 7; ahead++ {
+	// A week of days that are not off, however long the breaks between them.
+	for ahead, tried := 1, 0; tried < 7; ahead++ {
 		target := today.AddDate(0, 0, ahead)
-		for back := 7 - ahead; back < scheduleLookback; back += 7 {
+		if off[target.Format(time.DateOnly)] {
+			continue
+		}
+		tried++
+		for back := (7 - ahead%7) % 7; back < scheduleLookback; back += 7 {
 			// back+ahead is a multiple of 7: the same weekday, back days ago.
 			past, held := byDate[today.AddDate(0, 0, -back)]
 			if back == 0 || !held {

@@ -13,7 +13,7 @@ import (
 // going — so that a parent told "everything is handed in" knows what to ask
 // about.
 type DayPlan struct {
-	// Date is the day; zero when no day in the coming week has lessons.
+	// Date is the day; zero when no coming day has lessons.
 	Date time.Time
 	// Week is the school week of Date, whose topics are listed; Current is the
 	// week of today, whose grades are.
@@ -47,7 +47,8 @@ const dayPlanTimeout = 5 * time.Minute
 // the timetable comes from.
 func (s *Service) HasPortal() bool { return s.portal != nil }
 
-// NextSchoolDay plans the next school day: the timetable from the portal, then
+// NextSchoolDay plans the next school day: the timetable from the portal, past
+// the days off the family entered, then
 // per subject its week's topics and grades from Moodle. A subject Moodle has
 // no course for keeps its times and nothing else; one whose course cannot be
 // read is marked Unavailable rather than failing the plan. Failing to read
@@ -66,7 +67,15 @@ func (s *Service) NextSchoolDay(ctx context.Context) (DayPlan, error) {
 	if err != nil {
 		return DayPlan{}, err
 	}
-	day, sched, ok := nextSchoolDay(lessons, now)
+	daysOff, err := s.store.SchoolDaysOff(now)
+	if err != nil {
+		return DayPlan{}, err
+	}
+	off := make(map[string]bool, len(daysOff))
+	for _, d := range daysOff {
+		off[d] = true
+	}
+	day, sched, ok := nextSchoolDay(lessons, off, now)
 	if !ok {
 		return DayPlan{}, nil
 	}

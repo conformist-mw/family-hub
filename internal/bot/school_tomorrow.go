@@ -35,13 +35,13 @@ func (b *Bot) cmdTomorrow(c tele.Context) error {
 		return c.Send("Не вдалося прочитати розклад або Moodle — спробуйте пізніше.")
 	}
 	if plan.Date.IsZero() {
-		return c.Send("📚 Найближчим тижнем уроків не видно — розклад порожній.")
+		return c.Send("📚 Найближчим часом уроків не видно — розклад порожній.")
 	}
 	return c.Send(&tele.InputRichMessage{HTML: formatDayPlan(plan, b.now())})
 }
 
 // sendSchoolTomorrow posts the plan in the evening before a school day. On an
-// evening before a day off (Friday, Saturday) there is nothing to prepare
+// evening before a day off (Friday, Saturday, a day from /noschool) there is nothing to prepare
 // for tomorrow, so nothing is posted. It runs off the ticker's goroutine, one
 // at a time, like the review.
 func (b *Bot) sendSchoolTomorrow(ctx context.Context, now time.Time) {
@@ -138,7 +138,7 @@ func formatDayPlan(plan moodle.DayPlan, now time.Time) string {
 		sb.WriteString(topics.String())
 	}
 
-	sb.WriteString("<footer>Розклад — як цього дня тижня минулого разу, свят він не знає. " +
+	sb.WriteString("<footer>Розклад — як цього дня тижня минулого разу. Свята й канікули — командою /noschool. " +
 		"Теми — з тижневої секції Moodle, на весь тиждень, а не на один урок. " +
 		"Кольори — за чвертю, рівнями школи: 🔴 до 4, 🟡 4–6, 🟢 від 7.</footer>")
 	return sb.String()

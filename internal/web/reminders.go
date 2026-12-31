@@ -258,7 +258,7 @@ func (a *App) handleReminderCreate(w http.ResponseWriter, r *http.Request) {
 		a.renderReminderFormError(w, rem, rrule, date, clock, 0, false, "вкажи назву")
 		return
 	}
-	if _, err := a.Reminders.Create(rem, rrule, dtstart, actorName(r)); err != nil {
+	if _, err := a.Reminders.Create(rem, rrule, dtstart, ActorName(r)); err != nil {
 		a.renderReminderFormError(w, rem, rrule, date, clock, 0, false, ruleMessage(err))
 		return
 	}
@@ -303,7 +303,7 @@ func (a *App) handleReminderUpdate(w http.ResponseWriter, r *http.Request) {
 		fail("вкажи дату і час початку")
 		return
 	}
-	if err := a.Reminders.Update(rem, actorName(r)); err != nil {
+	if err := a.Reminders.Update(rem, ActorName(r)); err != nil {
 		a.serverError(w, err)
 		return
 	}
@@ -394,7 +394,7 @@ func (a *App) handleReminderMark(w http.ResponseWriter, r *http.Request) {
 	status := r.FormValue("status")
 	back := r.FormValue("back")
 
-	switch err := a.Reminders.Mark(id, due, status, actorName(r)); {
+	switch err := a.Reminders.Mark(id, due, status, ActorName(r)); {
 	case err == nil:
 	case errors.Is(err, reminders.ErrFutureMark):
 		a.renderReminders(w, "ця справа ще не настала")

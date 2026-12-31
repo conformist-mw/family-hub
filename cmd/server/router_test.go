@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"familyhub/internal/app"
 	"familyhub/internal/db"
 	"familyhub/internal/mini"
 	"familyhub/internal/store"
@@ -33,17 +34,23 @@ func testHandler(t *testing.T) http.Handler {
 		t.Fatalf("migrate: %v", err)
 	}
 
-	miniHandler, err := mini.NewRouter(store.New(database), logger, mini.Config{
+	st := store.New(database)
+	miniHandler, err := mini.NewRouter(st, logger, mini.Config{
 		BotToken:     "123456:test-bot-token",
 		AllowedUsers: []int64{42},
 		DevUser:      42,
 		Loc:          time.UTC,
+		WebUser:      web.ActorName,
 	})
 	if err != nil {
 		t.Fatalf("mini.NewRouter: %v", err)
 	}
+	appHandler, err := app.New(app.Config{Store: st, Logger: logger, Loc: time.UTC})
+	if err != nil {
+		t.Fatalf("app.New: %v", err)
+	}
 
-	return buildHandler(web.NewRouter(database, logger, "", nil, nil, nil, nil), miniHandler)
+	return buildHandler(web.NewRouter(database, logger, "", nil, nil, nil, nil), miniHandler, appHandler)
 }
 
 func TestRoutesReachTheirOwnSurface(t *testing.T) {
@@ -59,6 +66,12 @@ func TestRoutesReachTheirOwnSurface(t *testing.T) {
 		{"/", http.StatusOK},                      // web dashboard
 		{"/healthz", http.StatusOK},
 		{"/mini/api/nope", http.StatusNotFound},
+		{"/app/", http.StatusOK},
+		{"/app/sw.js", http.StatusOK},
+		{"/app/api/home", http.StatusOK},           // internal/mini's
+		{"/app/api/meters/due", http.StatusOK},     // internal/app's
+		{"/app/api/lessons/visits", http.StatusOK}, // internal/app's
+		{"/app/api/nope", http.StatusNotFound},
 	}
 	for _, tc := range cases {
 		rec := httptest.NewRecorder()
@@ -97,11 +110,45 @@ func TestMiniAbsentWhenDisabled(t *testing.T) {
 		t.Fatalf("migrate: %v", err)
 	}
 
-	h := buildHandler(web.NewRouter(database, logger, "", nil, nil, nil, nil), nil)
+	h := buildHandler(web.NewRouter(database, logger, "", nil, nil, nil, nil), nil, nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/mini/api/appointments", nil))
 
 	if rec.Code == http.StatusOK {
 		t.Fatalf("GET /mini/api/appointments = 200 with the Mini App disabled")
+	}
+}
+
+func TestRootSendsPhonesToTheApp(t *testing.T) {
+	h := testHandler(t)
+	const (
+		iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1"
+		mac    = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/26.0 Safari/605.1.15"
+	)
+	for _, tc := range []struct {
+		name, path, ua, site string
+		toApp                bool
+	}{
+		{"phone, typed or from an icon", "/", iphone, "none", true},
+		{"phone, back from the login", "/", iphone, "same-site", true},
+		{"phone, no fetch metadata", "/", iphone, "", true},
+		{"phone, link inside the site", "/", iphone, "same-origin", false},
+		{"phone, asked for the site", "/?site", iphone, "none", false},
+		{"phone, another page of the site", "/stats", iphone, "none", false},
+		{"computer", "/", mac, "none", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			r.Header.Set("User-Agent", tc.ua)
+			if tc.site != "" {
+				r.Header.Set("Sec-Fetch-Site", tc.site)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, r)
+			toApp := rec.Code == http.StatusFound && rec.Header().Get("Location") == "/app/"
+			if toApp != tc.toApp || (!tc.toApp && rec.Code != http.StatusOK) {
+				t.Errorf("status %d, location %q", rec.Code, rec.Header().Get("Location"))
+			}
+		})
 	}
 }

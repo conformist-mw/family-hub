@@ -1,0 +1,871 @@
+/* Two themes, one stylesheet: the OS preference decides, through the media
+   query below. The palette is the app's own. */
+:root {
+  --bg: #f2f3f7;
+  --card: #ffffff;
+  --text: #111214;
+  --muted: #6b6e73;
+  --hint: #75787d;
+  --line: #eceef2;
+  --line-strong: #e3e5ea;
+  --press: rgba(17, 18, 20, 0.06);
+
+  --accent: #127a68;
+  --accent-weak: #e7f2ef;
+  --on-accent: #ffffff;
+
+  --warn: #8f6500;
+  --warn-bar: #d99e00;
+  --warn-weak: #f2ecdb;
+
+  --danger: #c0392b;
+  --danger-weak: #fbeceb;
+
+  --field-bg: transparent;
+  --nav-bg: rgba(255, 255, 255, 0.92);
+  --bar-bg: rgba(242, 243, 247, 0.92);
+  --shadow-fab: 0 6px 18px rgba(18, 122, 104, 0.34);
+
+  --r-card: 16px;
+  --r-btn: 14px;
+  --r-chip: 12px;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --tabbar-h: 58px;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17181c;
+    --card: #212227;
+    --text: #f1f2f4;
+    --muted: #a2a6ad;
+    --hint: #8f9399;
+    --line: #2c2e34;
+    --line-strong: #3a3c43;
+    --press: rgba(255, 255, 255, 0.07);
+
+    --accent: #3dae99;
+    --accent-weak: rgba(61, 174, 153, 0.16);
+    --on-accent: #06231e;
+
+    --warn: #e0aa2a;
+    --warn-bar: #e0aa2a;
+    --warn-weak: rgba(224, 170, 42, 0.16);
+
+    --danger: #ef6f61;
+    --danger-weak: rgba(239, 111, 97, 0.16);
+
+    --nav-bg: rgba(33, 34, 39, 0.92);
+    --bar-bg: rgba(23, 24, 28, 0.92);
+    --shadow-fab: 0 6px 18px rgba(0, 0, 0, 0.45);
+  }
+}
+
+* { box-sizing: border-box; }
+
+html {
+  /* The page's own rubber band would fight the pull-to-refresh. */
+  overscroll-behavior-y: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  padding:
+    var(--safe-top)
+    env(safe-area-inset-right, 0px)
+    0
+    env(safe-area-inset-left, 0px);
+}
+
+/* The status bar is see-through (black-translucent), so whatever scrolls
+   under it needs a ground of the page's own colour. */
+body::before {
+  content: "";
+  position: fixed;
+  z-index: 30;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--safe-top);
+  background: var(--bg);
+}
+
+/* On a tablet or a desktop window the column stays phone-shaped. */
+.app {
+  max-width: 640px;
+  margin: 0 auto;
+  padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 20px);
+}
+.app-pushed { padding-bottom: calc(var(--safe-bottom) + 24px); }
+
+/* Buttons are things to press, not text to select or a link to preview. */
+button, .tab, .chip {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+/* Bar over a pushed screen ------------------------------------------- */
+
+.appbar {
+  position: sticky;
+  top: var(--safe-top);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  padding: 0 12px 0 4px;
+  background: var(--bar-bg);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.appbar-back {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0 10px 0 6px;
+  border: none;
+  border-radius: var(--r-btn);
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+}
+.appbar-back:active { background: var(--press); }
+.appbar-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+  margin-right: 74px; /* balances the back button, so the title is centred */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.app-pushed .form,
+.app-pushed .screen { padding-top: 6px; }
+
+/* Pull to refresh ------------------------------------------------------ */
+
+.ptr {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.ptr-spin {
+  width: 22px;
+  height: 22px;
+  border: 2.5px solid var(--line-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+}
+.ptr-busy { animation: ptr-turn 0.8s linear infinite; }
+@keyframes ptr-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .ptr-busy { animation-duration: 2.4s; }
+}
+
+.offline {
+  margin: 10px 16px 0;
+  padding: 8px 12px;
+  border-radius: var(--r-chip);
+  background: var(--warn-weak);
+  color: var(--warn);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* Screen scaffold ------------------------------------------------------ */
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 16px 0;
+}
+.screen-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 4px 2px 0;
+}
+.sec-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--hint);
+}
+.sec-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+.sec-empty { margin: 0 2px; color: var(--hint); font-size: 14px; }
+
+/* Cards ---------------------------------------------------------------- */
+
+.card {
+  background: var(--card);
+  border-radius: var(--r-card);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* A card that is only a list of rows: the rows own the vertical padding, so
+   the dividers run the full width of the text column. */
+.card-rows { padding: 2px 16px; gap: 0; }
+
+.row {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+.row:first-child { border-top: none; }
+button.row {
+  width: 100%;
+  border-left: none;
+  border-right: none;
+  border-bottom: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  border-radius: 0;
+}
+.row-top { align-items: flex-start; }
+.row-when {
+  flex: 0 0 auto;
+  min-width: 44px;
+  color: var(--hint);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.row-date { flex: 0 0 48px; min-width: 0; }
+/* The kind glyph on an agenda row: a lesson, an appointment or a chore. It
+   carries no label — three shapes in a column are told apart at a glance,
+   and the words would repeat what the title already says. */
+.row-kind { flex: 0 0 auto; display: flex; align-items: center; color: var(--hint); }
+.row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.row-amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chev { flex: 0 0 auto; color: var(--line-strong); }
+
+.title { font-size: 16px; font-weight: 600; }
+.person { color: var(--muted); font-size: 14px; }
+.meta { display: flex; align-items: center; gap: 5px; color: var(--hint); font-size: 13px; }
+/* An extra's label sits in the same slot as "10 занять" and "до 31.08", so it
+   needs a marker or "Кімоно" reads as a kind of lesson. */
+.pill-extra { font-size: 11px; padding: 1px 5px; border-radius: 4px; background: var(--accent-weak); color: var(--muted); }
+.note { color: var(--hint); font-size: 13px; font-style: italic; }
+.muted { color: var(--hint); }
+.dim { opacity: 0.62; }
+
+/* Сьогодні ------------------------------------------------------------- */
+
+/* The one block on the screen that is not a white card under a grey heading.
+   Everything else here — what is coming, the courses, the last payments — is
+   reference; this is the day being lived, and it has to be findable in the
+   half-second the app is open for. The band carries the date, so the day is
+   named once instead of twice. */
+.today {
+  padding: 0;
+  overflow: hidden; /* the band's corners are the card's */
+}
+.today-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px 15px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.today-kicker {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+.today-date {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+/* The rows own their vertical padding, the way .card-rows arranges it, so the
+   dividers run the width of the text column. */
+.today-rows { padding: 2px 16px; }
+.today-empty { margin: 0; padding: 15px 16px 17px; color: var(--hint); }
+
+/* Course cards --------------------------------------------------------- */
+
+.course-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.course-name { font-size: 17px; font-weight: 600; }
+.course-sub { font-size: 13px; color: var(--hint); }
+.course-state { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.state-ok { color: var(--accent); }
+.state-low { color: var(--warn); }
+.state-empty { color: var(--danger); }
+
+/* A three-step gauge, not a measurement: the server sends a state, and the
+   bar says "full / running out / gone" at a glance. */
+.bar { height: 6px; border-radius: 99px; overflow: hidden; background: var(--accent-weak); }
+.bar-low { background: var(--warn-weak); }
+.bar-empty { background: var(--danger-weak); }
+.bar-fill { height: 100%; background: var(--accent); }
+.bar-low .bar-fill { background: var(--warn-bar); }
+.bar-empty .bar-fill { background: var(--danger); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+/* A chip row under an input rather than as a card of its own: the input is
+   what is being filled in, the chips only shortcut it. */
+.chips-inline { margin-top: 8px; }
+.chip {
+  padding: 8px 13px;
+  border: none;
+  border-radius: var(--r-chip);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.chip-on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.chip-add {
+  background: transparent;
+  border: 1px dashed var(--line-strong);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Appointments --------------------------------------------------------- */
+
+.day { display: flex; flex-direction: column; gap: 8px; }
+.day-label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 0 2px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.day-today { color: var(--accent); }
+.day-date { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--hint); }
+
+.time {
+  flex: 0 0 52px;
+  display: flex;
+  flex-direction: column;
+  font-variant-numeric: tabular-nums;
+}
+.start { font-size: 16px; font-weight: 600; }
+.end { font-size: 13px; color: var(--hint); }
+.start-off { text-decoration: line-through; text-decoration-color: var(--line-strong); }
+
+.pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--bg);
+  color: var(--muted);
+}
+.pill-done { background: var(--accent-weak); color: var(--accent); }
+.pill-cancelled { background: var(--danger-weak); color: var(--danger); }
+/* The ledger's other two visit statuses. Neither is good or bad news — the
+   lesson simply did not happen as planned — so they stay the neutral pill. */
+.pill-rescheduled,
+.pill-skipped { background: var(--warn-weak); color: var(--warn); }
+
+/* The chore ledger's two open states, kept visually apart on purpose:
+   yesterday's unanswered chore is "you forgot" and reads as such, tonight's is
+   simply not yet and must not. A screen that paints them alike is a shaming
+   wall rather than a record. */
+.pill-missed { background: var(--danger-weak); color: var(--danger); }
+.pill-waiting { background: var(--bg); color: var(--muted); }
+
+/* A ledger row that opens something. Buttons carry a browser's own chrome, so
+   the row has to be told to look like the rows either side of it. */
+.row-tap {
+  width: 100%;
+  border: none;
+  border-top: 1px solid var(--line);
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.row-tap:first-child { border-top: none; }
+.row-tap:active { background: var(--bg); }
+.line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* A scheduled lesson nothing has paid for yet: the one row in the ledger the
+   eye should catch on. */
+.row-owed { box-shadow: inset 2px 0 0 var(--danger); padding-left: 10px; }
+
+/* Forms ---------------------------------------------------------------- */
+
+.form { display: flex; flex-direction: column; gap: 14px; padding: 18px 16px; }
+.form-head { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.form-head-title { font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
+.form-head-when { font-size: 13px; color: var(--hint); }
+
+/* Fields live inside a card and are separated by hairlines rather than each
+   being boxed: on a phone a column of outlined inputs is mostly outline. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+}
+.field:first-child { border-top: none; }
+.label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--hint);
+}
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: var(--field-bg);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.field textarea { resize: none; }
+.field input:focus,
+.field select:focus,
+.field textarea:focus { outline: none; }
+.field-error { color: var(--danger); font-size: 13px; }
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.check-row input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.help { color: var(--hint); font-size: 12px; }
+.help-ok { color: var(--accent); font-size: 13px; }
+
+.field-row { display: flex; border-top: 1px solid var(--line); }
+.field-row:first-child { border-top: none; }
+.field-row .field { border-top: none; flex: 1; min-width: 0; }
+.field-row .field + .field {
+  flex: 0 0 122px;
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
+}
+
+/* Seven weekdays fit across a phone, so the day of a lesson is a tap rather
+   than a dropdown. */
+.days { display: flex; gap: 6px; }
+.day-btn {
+  flex: 1;
+  padding: 9px 0;
+  border: none;
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+.day-on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+
+/* Buttons -------------------------------------------------------------- */
+
+button { font-family: inherit; }
+.btn {
+  flex: 1;
+  padding: 13px;
+  border: none;
+  border-radius: var(--r-btn);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+.btn-primary { background: var(--accent); color: var(--on-accent); }
+.btn-danger {
+  width: 100%;
+  padding: 6px;
+  border: none;
+  background: none;
+  color: var(--danger);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+.btn[disabled] { opacity: 0.6; }
+.btn:active:not([disabled]) { filter: brightness(0.94); transform: scale(0.985); }
+.chip:active, .day-btn:active { filter: brightness(0.94); }
+button.row:active, .course-head-btn:active { background: var(--press); }
+.sec-link:active, .btn-danger:active { opacity: 0.6; }
+.actions { display: flex; gap: 10px; }
+
+.fab {
+  position: fixed;
+  right: max(16px, calc((100vw - 640px) / 2 + 16px));
+  bottom: calc(var(--safe-bottom) + var(--tabbar-h) + 18px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 20px;
+  border: none;
+  border-radius: 24px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: var(--shadow-fab);
+}
+
+.fab:active { transform: scale(0.96); }
+/* Room under the last row, so the button never sits on it. */
+.screen-fab { padding-bottom: 76px; }
+
+/* Empty and error states ----------------------------------------------- */
+
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 22vh 32px 0;
+  text-align: center;
+}
+.state-icon { color: var(--line-strong); }
+.state-title { font-size: 16px; font-weight: 600; }
+.state-title.error { color: var(--danger); }
+.state-text { color: var(--hint); font-size: 14px; }
+.state-text, .state-title { margin: 0; }
+.state .btn { flex: 0 0 auto; margin-top: 6px; padding: 11px 20px; }
+
+/* Tab bar -------------------------------------------------------------- */
+
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  background: var(--nav-bg);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--line-strong);
+  -webkit-backdrop-filter: blur(12px);
+  padding: 0 max(0px, calc((100vw - 640px) / 2)) var(--safe-bottom);
+  z-index: 25;
+}
+.tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: var(--tabbar-h);
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--hint);
+  font: inherit;
+}
+/* The way out of a space. It is a tab so the row stays one row, but it is not
+   a destination inside the space, so it never takes the active colour and is
+   held narrow — the space's own tabs are what the thumb is aiming for. */
+.tab-back { flex: 0 0 auto; padding: 0 16px; }
+.tab-active { color: var(--accent); }
+.tab:active { background: var(--press); }
+.tab-label { font-size: 11px; }
+.tab-active .tab-label { font-weight: 600; }
+
+/* Recurring chores. An occurrence is a row you close, so the tap target is the
+   check itself rather than the whole row: the row also has to stay tappable
+   for "skip", and one gesture doing two things is how the wrong one gets
+   chosen at 8am. */
+.occ {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--r-card);
+  background: var(--card);
+}
+.occ-body { flex: 1; min-width: 0; }
+.occ-title { font-size: 16px; font-weight: 600; }
+.occ-meta { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.occ-check {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+.occ-check:active { background: var(--accent-weak); }
+.occ-check:disabled { opacity: 0.5; }
+.occ-skip {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border: none;
+  border-radius: var(--r-chip);
+  background: transparent;
+  color: var(--hint);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+/* Yesterday's unfinished chore is the one worth noticing, so it carries the
+   warning colour the balance badges already use. */
+.occ-late { box-shadow: inset 3px 0 0 var(--warn-bar); }
+.occ-ahead { background: transparent; padding: 8px 14px; }
+.occ-ahead .occ-title { font-size: 15px; font-weight: 500; }
+.occ-time {
+  flex: 0 0 46px;
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A paused chore stays in the list so it can be switched back on, but reads as
+   inactive rather than as something waiting to be done. */
+.card-off { opacity: 0.62; }
+
+/* The chore header is the whole edit target, so it is a button; it must not
+   inherit the button chrome. */
+.course-head-btn {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* Kitchen ------------------------------------------------------------- */
+
+/* "Обід" / "Вечеря" in a fixed column, so the dishes line up down the week. */
+.meal-name { flex: 0 0 64px; color: var(--hint); font-size: 13px; }
+
+.search {
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: var(--r-chip);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.search:focus { outline: 2px solid var(--accent-weak); }
+.search-on { box-shadow: inset 0 0 0 1.5px var(--accent); }
+/* iOS zooms into any field under 16px when it takes focus. */
+input.chip, .chip-input { font-size: 16px; }
+
+/* The morning's pick among the shortcuts: the likeliest answer, marked
+   without looking already chosen. */
+.chip-plan { box-shadow: inset 0 0 0 1.5px var(--accent); }
+
+/* Tab dot: something on that tab wants doing --------------------------- */
+
+.tab-icon { position: relative; display: flex; }
+.tab-dot {
+  position: absolute;
+  top: -1px;
+  right: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 2px var(--card);
+}
+
+/* Ще ------------------------------------------------------------------- */
+
+a.row { color: inherit; text-decoration: none; }
+.more-row { min-height: 50px; padding: 10px 0; }
+.more-row:active { background: var(--press); }
+.more-icon { flex: 0 0 auto; display: flex; color: var(--accent); }
+.more-label { flex: 1; min-width: 0; }
+.more-ref .more-icon { color: var(--hint); }
+.more-ref .more-label { font-size: 15px; color: var(--muted); }
+.more-ref .more-row { min-height: 44px; padding: 8px 0; }
+.badge {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 11px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+}
+.more-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; }
+.more-foot a { color: var(--accent); font-weight: 600; margin-left: 4px; }
+.more-ext { display: inline-flex; }
+
+/* Головна: the month's meters ----------------------------------------- */
+
+.due {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  border: none;
+  box-shadow: inset 3px 0 0 var(--warn-bar);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.due:active { background: var(--press); }
+.due-icon {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--warn-weak);
+  color: var(--warn);
+}
+
+/* Показання ------------------------------------------------------------ */
+
+.segmented {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--r-btn);
+  background: var(--line);
+}
+.seg {
+  flex: 1;
+  min-height: 38px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+.seg-on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+
+.month-nav { display: flex; align-items: center; justify-content: space-between; }
+.month-step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--accent);
+}
+.month-step:active { background: var(--press); }
+.month-step[disabled] { color: var(--line-strong); }
+.month-label { font-size: 18px; font-weight: 650; }
+
+.month-sum { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
+.month-total { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.month-flags { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+
+.meter-row { border-top: 1px solid var(--line); padding: 4px 0 10px; }
+.meter-row:first-child { border-top: none; }
+.meter-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 0 4px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.meter-main:active { background: var(--press); }
+.meter-icon { flex: 0 0 28px; font-size: 20px; text-align: center; }
+.meter-todo { color: var(--warn); font-weight: 600; }
+.meter-pay { display: flex; align-items: center; gap: 12px; padding-left: 40px; }
+.meter-pay .chip { padding: 6px 12px; font-size: 13px; }
+.meter-pay .sec-link { display: inline-flex; align-items: center; gap: 3px; text-decoration: none; }
+.chip-paid { background: var(--accent-weak); color: var(--accent); font-weight: 600; }
+
+.meter-preview { gap: 2px; }
+.meter-preview-bad .month-total { color: var(--danger); }
+
+/* Lists that page ------------------------------------------------------ */
+
+/* Filter chips scroll sideways instead of wrapping into a second block. */
+.chips-scroll {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  margin: 0 -16px;
+  padding: 0 16px;
+  scrollbar-width: none;
+}
+.chips-scroll::-webkit-scrollbar { display: none; }
+.chips-scroll .chip { flex: 0 0 auto; }
+.btn-more { flex: none; background: transparent; color: var(--accent); }
+select.search { appearance: none; -webkit-appearance: none; }

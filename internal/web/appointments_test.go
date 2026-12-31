@@ -47,8 +47,8 @@ func TestActorName(t *testing.T) {
 			for k, v := range tc.header {
 				r.Header.Set(k, v)
 			}
-			if got := actorName(r); got != tc.want {
-				t.Errorf("actorName = %q, want %q", got, tc.want)
+			if got := ActorName(r); got != tc.want {
+				t.Errorf("ActorName = %q, want %q", got, tc.want)
 			}
 		})
 	}
@@ -90,9 +90,23 @@ func TestActorNameIdentityHeaders(t *testing.T) {
 			for k, v := range tc.header {
 				r.Header.Set(k, v)
 			}
-			if got := actorName(r); got != tc.want {
-				t.Errorf("actorName = %q, want %q", got, tc.want)
+			if got := ActorName(r); got != tc.want {
+				t.Errorf("ActorName = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestActorNameUsesWebPeople(t *testing.T) {
+	t.Setenv("WEB_IDENTITY_HEADERS", "")
+	t.Setenv("WEB_PEOPLE", "oleh:Олег, guest : Гість ,broken,empty:")
+	for login, want := range map[string]string{
+		"Oleh": "Олег", "guest": "Гість", "empty": "empty", "other": "other",
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/appointments", nil)
+		r.Header.Set("Remote-Name", login)
+		if got := ActorName(r); got != want {
+			t.Errorf("ActorName(%q) = %q, want %q", login, got, want)
+		}
 	}
 }

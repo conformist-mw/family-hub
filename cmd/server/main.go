@@ -17,6 +17,7 @@ import (
 	"github.com/joho/godotenv"
 
 	"familyhub/internal/actor"
+	"familyhub/internal/app"
 	"familyhub/internal/bot"
 	"familyhub/internal/db"
 	"familyhub/internal/dish"
@@ -245,6 +246,7 @@ func main() {
 			Menu:      menuBoard,
 			Dish:      recognizer,
 			Reminders: remindersSvc,
+			WebUser:   web.ActorName,
 		})
 		if err != nil {
 			logger.Error("mini: init", "err", err)
@@ -254,9 +256,22 @@ func main() {
 		logger.Info("mini: mounted at /mini")
 	}
 
+	// The installed app needs the Mini App's API under it, so it is on when
+	// that is.
+	var appHandler http.Handler
+	if miniHandler != nil {
+		h, err := app.New(app.Config{Store: st, Logger: logger, Loc: time.Local})
+		if err != nil {
+			logger.Error("app: init", "err", err)
+			os.Exit(1)
+		}
+		appHandler = h
+		logger.Info("app: mounted at /app")
+	}
+
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           buildHandler(webHandler, miniHandler),
+		Handler:           buildHandler(webHandler, miniHandler, appHandler),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -282,14 +297,43 @@ func main() {
 // handlers rather than one shared mux: /mini/* must not pass through web's
 // csrfGuard — it authenticates each request with a header and so has no
 // ambient credential to protect — and must not inherit the web layout or its
-// OAuth-proxy assumptions. A nil miniHandler means the Mini App is off.
-func buildHandler(webHandler, miniHandler http.Handler) http.Handler {
+// OAuth-proxy assumptions. /app/* is the installed app behind the proxy: its
+// screens from internal/app, its API from the Mini App's handlers, which bring
+// their own cross-site check. A nil miniHandler means the Mini App is off; a
+// nil appHandler means the installed app is.
+func buildHandler(webHandler, miniHandler, appHandler http.Handler) http.Handler {
 	root := http.NewServeMux()
 	root.Handle("/", webHandler)
 	if miniHandler != nil {
 		root.Handle("/mini/", miniHandler)
 	}
+	if miniHandler != nil && appHandler != nil {
+		root.Handle("GET /{$}", phoneToApp(webHandler))
+		root.Handle("/app/", appHandler)
+		root.Handle("/app/api/", miniHandler)
+		for _, p := range app.APIPrefixes {
+			root.Handle(p, appHandler)
+		}
+	}
 	return root
+}
+
+// phoneToApp sends a phone that arrives at the site's root to the installed
+// app: the root is the address people type and save, and an icon saved from it
+// would open the desktop site. Only an arrival is sent on. A link inside the
+// site still leads to its front page, and ?site asks for it by name, for the
+// app's own link, which iOS may open in a browser view that looks like an
+// arrival.
+func phoneToApp(site http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		phone := r.Header.Get("Sec-CH-UA-Mobile") == "?1" || strings.Contains(r.UserAgent(), "Mobi")
+		if phone && r.Header.Get("Sec-Fetch-Site") != "same-origin" && !r.URL.Query().Has("site") {
+			w.Header().Set("Cache-Control", "no-store")
+			http.Redirect(w, r, "/app/", http.StatusFound)
+			return
+		}
+		site.ServeHTTP(w, r)
+	})
 }
 
 // withMenuEnv sets the menu's three clocks. The menu is exempt from

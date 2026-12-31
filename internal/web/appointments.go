@@ -115,7 +115,7 @@ func (a *App) handleAppointmentCreate(w http.ResponseWriter, r *http.Request) {
 		a.renderAppointmentFormError(w, model.Appointment{}, form, false, "не вдалося розібрати форму")
 		return
 	}
-	appt, err := a.Appointments.Create(form, actorName(r))
+	appt, err := a.Appointments.Create(form, ActorName(r))
 	if err != nil {
 		a.appointmentWriteError(w, err, appt, form, false)
 		return
@@ -130,7 +130,7 @@ func (a *App) handleAppointmentUpdate(w http.ResponseWriter, r *http.Request) {
 		a.renderAppointmentFormError(w, model.Appointment{ID: id}, form, true, "не вдалося розібрати форму")
 		return
 	}
-	appt, err := a.Appointments.Update(id, form, actorName(r))
+	appt, err := a.Appointments.Update(id, form, ActorName(r))
 	appt.ID = id
 	if err != nil {
 		a.appointmentWriteError(w, err, appt, form, true)
@@ -141,7 +141,7 @@ func (a *App) handleAppointmentUpdate(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleAppointmentDelete(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err := a.Appointments.Delete(id, actorName(r)); err != nil {
+	if err := a.Appointments.Delete(id, ActorName(r)); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return
@@ -167,10 +167,10 @@ func (a *App) appointmentWriteError(w http.ResponseWriter, err error, appt model
 	}
 }
 
-// actorName names whoever is signed in, for the byline on the group message.
+// ActorName names whoever is signed in, for the byline on the group message.
 // The headers come from the forward-auth proxy in front of the web surface,
 // tried in the order identityHeaders returns them.
-func actorName(r *http.Request) string {
+func ActorName(r *http.Request) string {
 	for _, h := range identityHeaders() {
 		v := strings.TrimSpace(r.Header.Get(h))
 		if v == "" {
@@ -180,12 +180,29 @@ func actorName(r *http.Request) string {
 			v = local
 		}
 		if v != "" {
-			return v
+			return webPersonName(v)
 		}
 	}
 	// Authenticated, but the proxy forwarded nothing to name them by. Good
 	// enough for a byline, and actor.Resolve knows not to write it to a row.
 	return actor.Unknown
+}
+
+// webPersonName turns a login into the name this family uses, from WEB_PEOPLE:
+// "<login>:<name>,<login>:<name>". The bot and the Mini App do the same by
+// Telegram id; without it one person is written down under two names. It
+// cannot be left to the proxy, because tinyauth strips everything outside
+// ASCII from the headers it sets. Case is ignored: with no display name
+// configured, tinyauth sends the login capitalised.
+func webPersonName(login string) string {
+	for _, part := range strings.Split(os.Getenv("WEB_PEOPLE"), ",") {
+		key, name, ok := strings.Cut(part, ":")
+		name = strings.TrimSpace(name)
+		if ok && name != "" && strings.EqualFold(strings.TrimSpace(key), login) {
+			return name
+		}
+	}
+	return login
 }
 
 // tinyauthIdentityHeaders is what runs in front of this app today, in the
